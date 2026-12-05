@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "S S",
+    "SGS",
+    "SIS"
+  ],
+  "key": {
+    "S": "minecraft:stone_bricks",
+    "G": "minecraft:glass",
+    "I": "minecraft:iron_ingot"
+  },
+  "result": {
+    "id": "earth_chemistry:leaching_vat",
+    "count": 1
+  }
+}

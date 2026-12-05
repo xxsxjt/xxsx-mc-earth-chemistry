@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "earth_chemistry:block/leaching_vat_top_filled",
+    "side": "earth_chemistry:block/leaching_vat_side",
+    "bottom": "earth_chemistry:block/leaching_vat_side"
+  }
+}

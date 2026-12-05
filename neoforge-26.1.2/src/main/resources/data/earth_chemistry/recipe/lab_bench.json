@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "GIG",
+    "PPP",
+    "P P"
+  ],
+  "key": {
+    "G": "minecraft:glass_bottle",
+    "I": "minecraft:iron_ingot",
+    "P": "#minecraft:planks"
+  },
+  "result": {
+    "id": "earth_chemistry:lab_bench",
+    "count": 1
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:smelting",
+  "ingredient": "earth_chemistry:purified_metal_powder",
+  "result": {
+    "id": "minecraft:iron_ingot"
+  },
+  "experience": 0.9,
+  "cookingtime": 120
+}

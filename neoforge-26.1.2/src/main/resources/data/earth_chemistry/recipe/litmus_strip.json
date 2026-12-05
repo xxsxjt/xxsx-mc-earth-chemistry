@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:paper",
+    "minecraft:redstone",
+    "minecraft:lapis_lazuli"
+  ],
+  "result": {
+    "id": "earth_chemistry:litmus_strip",
+    "count": 4
+  }
+}

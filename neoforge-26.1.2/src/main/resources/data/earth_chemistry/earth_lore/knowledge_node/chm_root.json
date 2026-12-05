@@ -1,0 +1,9 @@
+{
+  "id": "earth_chemistry:chm_root",
+  "discipline": "earth_chemistry:chm",
+  "title": "Foundations of Chemistry",
+  "prerequisites": [],
+  "tier": 0,
+  "x": 0,
+  "y": 0
+}

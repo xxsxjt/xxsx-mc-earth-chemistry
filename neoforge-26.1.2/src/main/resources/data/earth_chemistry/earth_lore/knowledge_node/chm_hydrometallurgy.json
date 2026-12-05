@@ -1,0 +1,11 @@
+{
+  "id": "earth_chemistry:chm_hydrometallurgy",
+  "discipline": "earth_chemistry:chm",
+  "title": "Hydrometallurgical Ore Leaching",
+  "prerequisites": [
+    "earth_chemistry:chm_distillation"
+  ],
+  "tier": 2,
+  "x": 240,
+  "y": 90
+}

@@ -1,0 +1,11 @@
+{
+  "id": "earth_chemistry:chm_distillation",
+  "discipline": "earth_chemistry:chm",
+  "title": "Fractional Distillation",
+  "prerequisites": [
+    "earth_chemistry:chm_root"
+  ],
+  "tier": 1,
+  "x": 120,
+  "y": 90
+}

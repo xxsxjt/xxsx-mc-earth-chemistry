@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "filled=false": {
+      "model": "earth_chemistry:block/leaching_vat"
+    },
+    "filled=true": {
+      "model": "earth_chemistry:block/leaching_vat_filled"
+    }
+  }
+}

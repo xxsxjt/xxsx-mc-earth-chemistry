@@ -1,0 +1,11 @@
+{
+  "id": "earth_chemistry:chm_ph_titration",
+  "discipline": "earth_chemistry:chm",
+  "title": "pH Assay & Titration",
+  "prerequisites": [
+    "earth_chemistry:chm_root"
+  ],
+  "tier": 1,
+  "x": 120,
+  "y": 0
+}

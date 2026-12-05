@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "earth_chemistry:block/electrolysis_cell_top",
+    "side": "earth_chemistry:block/electrolysis_cell_side",
+    "bottom": "earth_chemistry:block/electrolysis_cell_top"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "earth_chemistry:lab_bench",
+    "earth_chemistry:distillation_column",
+    "earth_chemistry:electrolysis_cell",
+    "earth_chemistry:leaching_vat"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "CGC",
+    "CGC",
+    "BBB"
+  ],
+  "key": {
+    "C": "minecraft:copper_ingot",
+    "G": "minecraft:glass",
+    "B": "minecraft:bricks"
+  },
+  "result": {
+    "id": "earth_chemistry:distillation_column",
+    "count": 1
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "earth_chemistry:block/lab_bench_top",
+    "side": "earth_chemistry:block/lab_bench_side",
+    "bottom": "earth_chemistry:block/lab_bench_side"
+  }
+}

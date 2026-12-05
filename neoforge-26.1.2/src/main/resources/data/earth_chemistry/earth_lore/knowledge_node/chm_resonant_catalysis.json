@@ -1,0 +1,12 @@
+{
+  "id": "earth_chemistry:chm_resonant_catalysis",
+  "discipline": "earth_chemistry:chm",
+  "title": "Resonant Cross-Discipline Catalysis",
+  "prerequisites": [
+    "earth_chemistry:chm_electrolysis",
+    "earth_chemistry:chm_hydrometallurgy"
+  ],
+  "tier": 3,
+  "x": 360,
+  "y": 0
+}

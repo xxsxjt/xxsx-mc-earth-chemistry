@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "earth_chemistry:block/lab_bench"
+    }
+  }
+}

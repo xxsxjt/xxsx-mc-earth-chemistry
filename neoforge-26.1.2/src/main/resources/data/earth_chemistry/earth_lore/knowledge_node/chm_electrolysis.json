@@ -1,0 +1,11 @@
+{
+  "id": "earth_chemistry:chm_electrolysis",
+  "discipline": "earth_chemistry:chm",
+  "title": "Chlor-Alkali & Metal Electrolysis",
+  "prerequisites": [
+    "earth_chemistry:chm_ph_titration"
+  ],
+  "tier": 2,
+  "x": 240,
+  "y": 0
+}
