@@ -30,5 +30,17 @@
   "message.earth_chemistry.vat_neutralized": "Exothermic neutralization released %s kJ and precipitated 2× Refined Flux!",
   "message.earth_chemistry.vat_hint": "Fill Leaching Vat with Acid Flask, then leach Raw Ore or neutralize with Alkali Salt.",
   "message.earth_chemistry.litmus_reading": "Litmus Assay: pH %s [%s] | Salt %s g/L | Spirit Qi %s g/L",
-  "message.earth_chemistry.acid_splash": "Splashed corrosive acid onto %s nearby targets!"
+  "message.earth_chemistry.acid_splash": "Splashed corrosive acid onto %s nearby targets!",
+  "item.earth_chemistry.purified_copper_powder": "Purified Copper Powder",
+  "item.earth_chemistry.purified_gold_powder": "Purified Gold Powder",
+  "item.earth_chemistry.neutralizing_salve": "Neutralizing Salve",
+  "message.earth_chemistry.salve_used": "Neutralizing Salve cleansed toxins and restored health!",
+  "message.earth_chemistry.vat_charged": "Leaching Vat charged with Acid (%s charges).",
+  "message.earth_chemistry.vat_started": "Leaching ore in Vat... (%s acid charges left)",
+  "message.earth_chemistry.vat_collected": "Collected %sx Purified Metal Powder from Leaching Vat!",
+  "message.earth_chemistry.vat_status": "Leaching Vat: %s acid charges · Progress %s%% (feed Acid Flask + Raw Ore)",
+  "message.earth_chemistry.distill_loaded": "Distillation Column loaded (%s water batches, heat %s°C).",
+  "message.earth_chemistry.distill_collected": "Collected %sx Alkali Salt from Distillation Column!",
+  "message.earth_chemistry.distill_status": "Distillation Column: %s batches · Progress %s%% · Heat %s°C (need >=100°C below)",
+  "message.earth_chemistry.electrolysis_acid": "Electrolyzed Alkali Salt into 1x Acid Flask!"
 }

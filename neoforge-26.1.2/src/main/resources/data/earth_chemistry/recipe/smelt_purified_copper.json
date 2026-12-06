@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:smelting",
+  "ingredient": "earth_chemistry:purified_copper_powder",
+  "result": {
+    "id": "minecraft:copper_ingot"
+  },
+  "experience": 0.9,
+  "cookingtime": 120
+}

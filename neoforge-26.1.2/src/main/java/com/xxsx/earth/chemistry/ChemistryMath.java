@@ -49,4 +49,9 @@ public final class ChemistryMath {
         double reacted = Math.max(0.0, Math.min(molesAcid, molesAlkali));
         return Math.round(reacted * 57.3 * 100.0) / 100.0;
     }
+
+    public static int computeLeachingYield(boolean hasAcidCharge, boolean hasCatalystBoost) {
+        if (!hasAcidCharge) return 0;
+        return hasCatalystBoost ? 3 : 2;
+    }
 }

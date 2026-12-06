@@ -14,17 +14,16 @@ import org.slf4j.Logger;
 @Mod(EarthChemistry.MODID)
 public final class EarthChemistry {
     public static final String MODID = "earth_chemistry";
-    public static final String VERSION = "0.1.0";
+    public static final String VERSION = "0.2.0";
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public EarthChemistry(IEventBus modBus) {
         ChemistryBlocks.BLOCKS.register(modBus);
+        ChemistryBlockEntities.BLOCK_ENTITY_TYPES.register(modBus);
         ChemistryItems.ITEMS.register(modBus);
         ChemistryItems.TABS.register(modBus);
         ChemistryEnergyBridge.registerAll();
-
         NeoForge.EVENT_BUS.addListener(this::onRegisterCommands);
-
         LOGGER.info("[earth_chemistry] loaded v{} ({} core chemical processes, {} substances)",
                 VERSION,
                 EarthCoreApi.chemistry().all().size(),
@@ -40,7 +39,7 @@ public final class EarthChemistry {
                             ctx.getSource().sendSuccess(() -> Component.literal(
                                     "[Earth: Chemistry v" + VERSION + "] Registered processes=" + processes
                                             + ", substances=" + substances
-                                            + " | Active labs: lab_bench, distillation_column, electrolysis_cell, leaching_vat"), false);
+                                            + " | Active persistent machines: leaching_vat, distillation_column, electrolysis_cell, lab_bench"), false);
                             return Command.SINGLE_SUCCESS;
                         }))
         );

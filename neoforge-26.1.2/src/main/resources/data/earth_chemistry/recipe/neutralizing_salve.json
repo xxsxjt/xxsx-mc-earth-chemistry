@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "earth_chemistry:alkali_salt",
+    "minecraft:honey_bottle",
+    "minecraft:sugar"
+  ],
+  "result": {
+    "id": "earth_chemistry:neutralizing_salve",
+    "count": 2
+  }
+}

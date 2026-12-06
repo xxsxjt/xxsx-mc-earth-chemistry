@@ -50,6 +50,12 @@ public final class ChemistryItems {
             ITEMS.registerSimpleItem("refined_flux", () -> new Item.Properties().stacksTo(64));
     public static final DeferredItem<Item> PURIFIED_METAL_POWDER =
             ITEMS.registerSimpleItem("purified_metal_powder", () -> new Item.Properties().stacksTo(64));
+    public static final DeferredItem<Item> PURIFIED_COPPER_POWDER =
+            ITEMS.registerSimpleItem("purified_copper_powder", () -> new Item.Properties().stacksTo(64));
+    public static final DeferredItem<Item> PURIFIED_GOLD_POWDER =
+            ITEMS.registerSimpleItem("purified_gold_powder", () -> new Item.Properties().stacksTo(64));
+    public static final DeferredItem<Item> NEUTRALIZING_SALVE =
+            ITEMS.registerItem("neutralizing_salve", NeutralizingSalveItem::new, () -> new Item.Properties().stacksTo(16));
     public static final DeferredItem<Item> CATALYST_CRYSTAL =
             ITEMS.registerSimpleItem("catalyst_crystal", () -> new Item.Properties().stacksTo(64));
 
@@ -67,6 +73,9 @@ public final class ChemistryItems {
                         output.accept(ALKALI_SALT.get());
                         output.accept(REFINED_FLUX.get());
                         output.accept(PURIFIED_METAL_POWDER.get());
+                        output.accept(PURIFIED_COPPER_POWDER.get());
+                        output.accept(PURIFIED_GOLD_POWDER.get());
+                        output.accept(NEUTRALIZING_SALVE.get());
                         output.accept(CATALYST_CRYSTAL.get());
                     })
                     .build());
@@ -122,6 +131,27 @@ public final class ChemistryItems {
                 if (!player.isCreative()) stack.shrink(1);
                 player.sendOverlayMessage(Component.translatable("message.earth_chemistry.acid_splash", affected));
             }
+            return InteractionResult.SUCCESS;
+        }
+    }
+
+    public static final class NeutralizingSalveItem extends Item {
+        public NeutralizingSalveItem(Properties props) { super(props); }
+
+        @Override
+        public InteractionResult use(Level level, Player player, InteractionHand hand) {
+            if (level.isClientSide()) return InteractionResult.SUCCESS;
+            ItemStack stack = player.getItemInHand(hand);
+            player.removeEffect(MobEffects.POISON);
+            player.removeEffect(MobEffects.WITHER);
+            player.removeEffect(MobEffects.WEAKNESS);
+            player.heal(4.0f);
+            if (!player.isCreative()) stack.shrink(1);
+            if (level instanceof ServerLevel sl) {
+                sl.sendParticles(ParticleTypes.HAPPY_VILLAGER, player.getX(), player.getY() + 1.0, player.getZ(), 10, 0.4, 0.4, 0.4, 0.02);
+                sl.playSound(null, player.blockPosition(), SoundEvents.HONEY_DRINK.value(), SoundSource.PLAYERS, 0.8f, 1.1f);
+            }
+            player.sendOverlayMessage(Component.translatable("message.earth_chemistry.salve_used"));
             return InteractionResult.SUCCESS;
         }
     }

@@ -30,5 +30,17 @@
   "message.earth_chemistry.vat_neutralized": "酸碱中和放热 %s kJ，析出 2× 高纯精炼助熔剂！",
   "message.earth_chemistry.vat_hint": "先用浓酸注入浸出槽，再投入粗矿浸出或用工业碱粉中和析晶。",
   "message.earth_chemistry.litmus_reading": "石蕊测读：pH %s【%s】| 盐度 %s g/L | 灵气 %s g/L",
-  "message.earth_chemistry.acid_splash": "泼洒强酸腐蚀了周围 %s 个目标！"
+  "message.earth_chemistry.acid_splash": "泼洒强酸腐蚀了周围 %s 个目标！",
+  "item.earth_chemistry.purified_copper_powder": "提纯铜矿粉",
+  "item.earth_chemistry.purified_gold_powder": "提纯金矿粉",
+  "item.earth_chemistry.neutralizing_salve": "酸碱中和药膏",
+  "message.earth_chemistry.salve_used": "中和药膏清除了毒素并恢复了生命！",
+  "message.earth_chemistry.vat_charged": "浸出槽已补充酸液（当前 %s 份）。",
+  "message.earth_chemistry.vat_started": "正在浸出原矿……（剩余酸液 %s 份）",
+  "message.earth_chemistry.vat_collected": "从浸出槽取出 %s 份提纯金属粉！",
+  "message.earth_chemistry.vat_status": "浸出槽：酸液 %s 份 · 进度 %s%%（投入酸液瓶与原矿）",
+  "message.earth_chemistry.distill_loaded": "蒸馏塔已注入水体（%s 批，底部热源 %s°C）。",
+  "message.earth_chemistry.distill_collected": "从蒸馏塔收集了 %s 份碱盐！",
+  "message.earth_chemistry.distill_status": "蒸馏塔：待蒸 %s 批 · 进度 %s%% · 热源 %s°C（底部需 >=100°C）",
+  "message.earth_chemistry.electrolysis_acid": "电解碱盐制得 1 瓶酸液！"
 }
