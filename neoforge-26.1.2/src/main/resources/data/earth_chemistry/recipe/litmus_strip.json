@@ -2,8 +2,8 @@
   "type": "minecraft:crafting_shapeless",
   "ingredients": [
     "minecraft:paper",
-    "minecraft:redstone",
-    "minecraft:lapis_lazuli"
+    "minecraft:beetroot",
+    "minecraft:cornflower"
   ],
   "result": {
     "id": "earth_chemistry:litmus_strip",

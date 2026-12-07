@@ -2,6 +2,7 @@ package com.xxsx.earth.chemistry;
 
 import com.xxsx.earth.core.api.v1.EarthCoreApi;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -34,15 +35,12 @@ public final class ChemistryBlocks {
     public static final DeferredBlock<Block> LAB_BENCH = BLOCKS.registerBlock(
             "lab_bench", LabBenchBlock::new,
             () -> BlockBehaviour.Properties.of().strength(2.5f, 5.0f).sound(SoundType.WOOD).requiresCorrectToolForDrops());
-
     public static final DeferredBlock<Block> DISTILLATION_COLUMN = BLOCKS.registerBlock(
             "distillation_column", DistillationColumnBlock::new,
             () -> BlockBehaviour.Properties.of().strength(3.5f, 6.0f).sound(SoundType.COPPER).requiresCorrectToolForDrops());
-
     public static final DeferredBlock<Block> ELECTROLYSIS_CELL = BLOCKS.registerBlock(
             "electrolysis_cell", ElectrolysisCellBlock::new,
             () -> BlockBehaviour.Properties.of().strength(3.5f, 6.0f).sound(SoundType.METAL).requiresCorrectToolForDrops());
-
     public static final DeferredBlock<Block> LEACHING_VAT = BLOCKS.registerBlock(
             "leaching_vat", LeachingVatBlock::new,
             () -> BlockBehaviour.Properties.of().strength(3.2f, 6.0f).sound(SoundType.STONE).requiresCorrectToolForDrops());
@@ -63,6 +61,17 @@ public final class ChemistryBlocks {
         return 25.0;
     }
 
+    static boolean hasAdjacentElectricPower(Level level, BlockPos pos) {
+        if (level.hasNeighborSignal(pos)) return true;
+        for (Direction dir : Direction.values()) {
+            String adjId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos.relative(dir)).getBlock()).toString();
+            if (adjId.contains("steam_turbine") || adjId.contains("capacitor_cell") || adjId.contains("generator")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static final class LabBenchBlock extends Block {
         public LabBenchBlock(Properties props) { super(props); }
 
@@ -71,7 +80,7 @@ public final class ChemistryBlocks {
                                               Player player, InteractionHand hand, BlockHitResult hit) {
             if (level.isClientSide()) return InteractionResult.SUCCESS;
             ItemStack offhand = player.getOffhandItem();
-            // Acid + Raw Ore -> 3x metal-specific Purified Metal Powder
+
             if (isRawOre(stack) && offhand.is(ChemistryItems.ACID_FLASK.get())) {
                 Item purified = ChemistryBlockEntities.purifiedPowderForOre(stack.getItem());
                 stack.shrink(1);
@@ -81,7 +90,7 @@ public final class ChemistryBlocks {
                 player.sendOverlayMessage(Component.translatable("message.earth_chemistry.lab_refined", 3));
                 return InteractionResult.SUCCESS;
             }
-            // Alkali Salt + Bone Meal / Clay -> 2x Refined Flux
+
             if (stack.is(ChemistryItems.ALKALI_SALT.get()) && (offhand.is(Items.BONE_MEAL) || offhand.is(Items.CLAY_BALL))) {
                 stack.shrink(1);
                 offhand.shrink(1);
@@ -90,15 +99,25 @@ public final class ChemistryBlocks {
                 player.sendOverlayMessage(Component.translatable("message.earth_chemistry.lab_flux"));
                 return InteractionResult.SUCCESS;
             }
-            // Redstone + Glowstone -> Catalyst Crystal
-            if (stack.is(Items.REDSTONE) && offhand.is(Items.GLOWSTONE_DUST)) {
+
+            if (stack.is(ChemistryItems.ACID_FLASK.get()) && (offhand.is(Items.COPPER_INGOT) || offhand.is(Items.IRON_INGOT))) {
                 stack.shrink(1);
                 offhand.shrink(1);
-                giveOrDrop(player, new ItemStack(ChemistryItems.CATALYST_CRYSTAL.get(), 1));
-                playEffect(level, pos, SoundEvents.AMETHYST_BLOCK_CHIME, ParticleTypes.ENCHANT);
+                giveOrDrop(player, new ItemStack(ChemistryItems.CATALYST_CRYSTAL.get(), 2));
+                playEffect(level, pos, SoundEvents.BREWING_STAND_BREW, ParticleTypes.CRIT);
                 player.sendOverlayMessage(Component.translatable("message.earth_chemistry.lab_catalyst"));
                 return InteractionResult.SUCCESS;
             }
+
+            if (stack.is(Items.CHARCOAL) && offhand.is(Items.QUARTZ)) {
+                stack.shrink(1);
+                offhand.shrink(1);
+                giveOrDrop(player, new ItemStack(ChemistryItems.ACID_FLASK.get(), 1));
+                playEffect(level, pos, SoundEvents.BREWING_STAND_BREW, ParticleTypes.BUBBLE_POP);
+                player.sendOverlayMessage(Component.translatable("message.earth_chemistry.lab_acid_synth"));
+                return InteractionResult.SUCCESS;
+            }
+
             player.sendOverlayMessage(Component.translatable("message.earth_chemistry.lab_hint"));
             return InteractionResult.CONSUME;
         }
@@ -151,34 +170,63 @@ public final class ChemistryBlocks {
         }
     }
 
-    public static final class ElectrolysisCellBlock extends Block {
+    public static final class ElectrolysisCellBlock extends Block implements EntityBlock {
         public ElectrolysisCellBlock(Properties props) { super(props); }
+
+        @Override
+        public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+            return new ChemistryBlockEntities.ElectrolysisCellBlockEntity(pos, state);
+        }
+
+        @Override
+        public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+            if (level.isClientSide()) return null;
+            return type == ChemistryBlockEntities.ELECTROLYSIS_CELL_BE.get()
+                    ? (lvl, p, st, be) -> ChemistryBlockEntities.ElectrolysisCellBlockEntity.serverTick(
+                            lvl, p, st, (ChemistryBlockEntities.ElectrolysisCellBlockEntity) be)
+                    : null;
+        }
 
         @Override
         protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
             if (level.isClientSide()) return InteractionResult.SUCCESS;
-            boolean powered = level.hasNeighborSignal(pos);
-            if (!powered) {
-                player.sendOverlayMessage(Component.translatable("message.earth_chemistry.electrolysis_need_power"));
-                return InteractionResult.CONSUME;
+            if (!(level.getBlockEntity(pos) instanceof ChemistryBlockEntities.ElectrolysisCellBlockEntity be)) {
+                return InteractionResult.PASS;
             }
-            if (stack.is(Items.WATER_BUCKET)) {
-                if (!player.isCreative()) player.setItemInHand(hand, new ItemStack(Items.BUCKET));
-                giveOrDrop(player, new ItemStack(ChemistryItems.ACID_FLASK.get(), 2));
-                giveOrDrop(player, new ItemStack(ChemistryItems.ALKALI_SALT.get(), 1));
-                playEffect(level, pos, SoundEvents.BREWING_STAND_BREW, ParticleTypes.ELECTRIC_SPARK);
+            if (be.hasOutput()) {
+                ItemStack acid = be.takeAcidOutput();
+                ItemStack alkali = be.takeAlkaliOutput();
+                if (!acid.isEmpty()) giveOrDrop(player, acid);
+                if (!alkali.isEmpty()) giveOrDrop(player, alkali);
+                playEffect(level, pos, SoundEvents.ITEM_PICKUP, ParticleTypes.ELECTRIC_SPARK);
                 player.sendOverlayMessage(Component.translatable("message.earth_chemistry.electrolysis_done"));
                 return InteractionResult.SUCCESS;
             }
-            if (stack.is(ChemistryItems.ALKALI_SALT.get())) {
-                stack.shrink(1);
-                giveOrDrop(player, new ItemStack(ChemistryItems.ACID_FLASK.get(), 1));
-                playEffect(level, pos, SoundEvents.BREWING_STAND_BREW, ParticleTypes.ELECTRIC_SPARK);
-                player.sendOverlayMessage(Component.translatable("message.earth_chemistry.electrolysis_acid"));
-                return InteractionResult.SUCCESS;
+            if (stack.is(Items.WATER_BUCKET)) {
+                if (be.loadElectrolyte()) {
+                    if (!player.isCreative()) player.setItemInHand(hand, new ItemStack(Items.BUCKET));
+                    playEffect(level, pos, SoundEvents.BUCKET_EMPTY, ParticleTypes.SPLASH);
+                    player.sendOverlayMessage(Component.translatable("message.earth_chemistry.electrolysis_loaded", be.electrolyteCharges()));
+                    return InteractionResult.SUCCESS;
+                }
             }
-            player.sendOverlayMessage(Component.translatable("message.earth_chemistry.electrolysis_hint"));
+            if (stack.is(Items.COPPER_INGOT)) {
+                if (be.insertCopperElectrode()) {
+                    if (!player.isCreative()) stack.shrink(1);
+                    playEffect(level, pos, SoundEvents.ANVIL_PLACE, ParticleTypes.ELECTRIC_SPARK);
+                    player.sendOverlayMessage(Component.translatable("message.earth_chemistry.electrolysis_electrode", be.electrodeCharges()));
+                    return InteractionResult.SUCCESS;
+                }
+            }
+            boolean powered = hasAdjacentElectricPower(level, pos);
+            int pct = (be.progressTicks() * 100) / ChemistryBlockEntities.ELECTROLYSIS_PROCESS_TICKS;
+            if (!powered && be.electrodeCharges() <= 0) {
+                player.sendOverlayMessage(Component.translatable("message.earth_chemistry.electrolysis_need_power"));
+            } else {
+                player.sendOverlayMessage(Component.translatable("message.earth_chemistry.electrolysis_status",
+                        be.electrolyteCharges(), be.electrodeCharges(), pct));
+            }
             return InteractionResult.CONSUME;
         }
     }

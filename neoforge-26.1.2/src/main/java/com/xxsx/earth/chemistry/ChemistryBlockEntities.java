@@ -34,7 +34,12 @@ public final class ChemistryBlockEntities {
                     DistillationColumnBlockEntity::new, ChemistryBlocks.DISTILLATION_COLUMN.get()));
 
     public static final int LEACH_PROCESS_TICKS = 100;
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ElectrolysisCellBlockEntity>> ELECTROLYSIS_CELL_BE =
+            BLOCK_ENTITY_TYPES.register("electrolysis_cell", () -> new BlockEntityType<>(
+                    ElectrolysisCellBlockEntity::new, ChemistryBlocks.ELECTROLYSIS_CELL.get()));
+
     public static final int DISTILL_PROCESS_TICKS = 80;
+    public static final int ELECTROLYSIS_PROCESS_TICKS = 80;
 
     private ChemistryBlockEntities() {}
 
@@ -191,6 +196,92 @@ public final class ChemistryBlockEntities {
             waterBatches = Math.max(0, input.getIntOr("water_batches", 0));
             progressTicks = Math.max(0, input.getIntOr("progress_ticks", 0));
             outputStack = input.read("output_stack", ItemStack.CODEC).orElse(ItemStack.EMPTY);
+        }
+    }
+
+    public static final class ElectrolysisCellBlockEntity extends BlockEntity {
+        private int electrolyteCharges;
+        private int electrodeCharges;
+        private int progressTicks;
+        private ItemStack outputAcid = ItemStack.EMPTY;
+        private ItemStack outputAlkali = ItemStack.EMPTY;
+
+        public ElectrolysisCellBlockEntity(BlockPos pos, BlockState state) {
+            super(ELECTROLYSIS_CELL_BE.get(), pos, state);
+        }
+
+        public int electrolyteCharges() { return electrolyteCharges; }
+        public int electrodeCharges() { return electrodeCharges; }
+        public int progressTicks() { return progressTicks; }
+        public boolean hasOutput() { return !outputAcid.isEmpty() || !outputAlkali.isEmpty(); }
+
+        public boolean loadElectrolyte() {
+            if (electrolyteCharges >= 8) return false;
+            electrolyteCharges += 2;
+            setChanged();
+            return true;
+        }
+
+        public boolean insertCopperElectrode() {
+            if (electrodeCharges >= 8) return false;
+            electrodeCharges += 2;
+            setChanged();
+            return true;
+        }
+
+        public ItemStack takeAcidOutput() {
+            ItemStack out = outputAcid;
+            outputAcid = ItemStack.EMPTY;
+            setChanged();
+            return out;
+        }
+
+        public ItemStack takeAlkaliOutput() {
+            ItemStack out = outputAlkali;
+            outputAlkali = ItemStack.EMPTY;
+            setChanged();
+            return out;
+        }
+
+        public static void serverTick(Level level, BlockPos pos, BlockState state, ElectrolysisCellBlockEntity be) {
+            if (be.electrolyteCharges <= 0 || be.hasOutput()) return;
+            boolean externalPower = ChemistryBlocks.hasAdjacentElectricPower(level, pos);
+            if (!externalPower && be.electrodeCharges <= 0) return;
+            be.progressTicks++;
+            if (level instanceof ServerLevel sl && be.progressTicks % 20 == 0) {
+                sl.sendParticles(ParticleTypes.ELECTRIC_SPARK, pos.getX() + 0.5, pos.getY() + 1.05, pos.getZ() + 0.5, 4, 0.2, 0.1, 0.2, 0.01);
+            }
+            if (be.progressTicks >= ELECTROLYSIS_PROCESS_TICKS) {
+                be.electrolyteCharges--;
+                if (!externalPower) {
+                    be.electrodeCharges = Math.max(0, be.electrodeCharges - 1);
+                }
+                be.progressTicks = 0;
+                be.outputAcid = new ItemStack(ChemistryItems.ACID_FLASK.get(), 2);
+                be.outputAlkali = new ItemStack(ChemistryItems.ALKALI_SALT.get(), 1);
+                level.playSound(null, pos, SoundEvents.BREWING_STAND_BREW, SoundSource.BLOCKS, 0.7f, 1.2f);
+                be.setChanged();
+            }
+        }
+
+        @Override
+        protected void saveAdditional(ValueOutput output) {
+            super.saveAdditional(output);
+            output.putInt("electrolyte_charges", electrolyteCharges);
+            output.putInt("electrode_charges", electrodeCharges);
+            output.putInt("progress_ticks", progressTicks);
+            output.storeNullable("output_acid", ItemStack.CODEC, outputAcid.isEmpty() ? null : outputAcid);
+            output.storeNullable("output_alkali", ItemStack.CODEC, outputAlkali.isEmpty() ? null : outputAlkali);
+        }
+
+        @Override
+        protected void loadAdditional(ValueInput input) {
+            super.loadAdditional(input);
+            electrolyteCharges = Math.max(0, input.getIntOr("electrolyte_charges", 0));
+            electrodeCharges = Math.max(0, input.getIntOr("electrode_charges", 0));
+            progressTicks = Math.max(0, input.getIntOr("progress_ticks", 0));
+            outputAcid = input.read("output_acid", ItemStack.CODEC).orElse(ItemStack.EMPTY);
+            outputAlkali = input.read("output_alkali", ItemStack.CODEC).orElse(ItemStack.EMPTY);
         }
     }
 }

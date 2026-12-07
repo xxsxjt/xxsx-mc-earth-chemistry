@@ -143,9 +143,7 @@ public final class ChemistryItems {
             if (level.isClientSide()) return InteractionResult.SUCCESS;
             ItemStack stack = player.getItemInHand(hand);
             player.removeEffect(MobEffects.POISON);
-            player.removeEffect(MobEffects.WITHER);
-            player.removeEffect(MobEffects.WEAKNESS);
-            player.heal(4.0f);
+            player.removeEffect(MobEffects.HUNGER);
             if (!player.isCreative()) stack.shrink(1);
             if (level instanceof ServerLevel sl) {
                 sl.sendParticles(ParticleTypes.HAPPY_VILLAGER, player.getX(), player.getY() + 1.0, player.getZ(), 10, 0.4, 0.4, 0.4, 0.02);
