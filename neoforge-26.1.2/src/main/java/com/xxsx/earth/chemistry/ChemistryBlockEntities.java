@@ -1,11 +1,25 @@
 package com.xxsx.earth.chemistry;
 
+import com.xxsx.earth.chemistry.ChemistryRecipeCatalog.ChemistryRecipe;
+import com.xxsx.earth.chemistry.ChemistryRecipeCatalog.MachineKind;
+import java.util.Optional;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.NonNullList;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.Container;
+import net.minecraft.world.ContainerHelper;
+import net.minecraft.world.MenuProvider;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -19,27 +33,55 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 /**
- * Persistent ticking BlockEntities for Earth: Chemistry v0.2.0.
+ * Persistent ticking BlockEntities for all 4 Earth: Chemistry v0.4.0 facilities:
+ * Lab Bench, Fractional Distillation Column, Electrolysis Cell, and Leaching Vat.
  */
 public final class ChemistryBlockEntities {
+    public static final int SLOT_PRIMARY = 0;
+    public static final int SLOT_REAGENT = 1;
+    public static final int SLOT_CATALYST = 2;
+    public static final int SLOT_OUT_0 = 3;
+    public static final int SLOT_OUT_1 = 4;
+    public static final int SLOT_COUNT = 5;
+    public static final int DATA_COUNT = 5;
+
+    public static final int STATUS_IDLE = 0;
+    public static final int STATUS_RUNNING = 1;
+    public static final int STATUS_NEED_HEAT = 2;
+    public static final int STATUS_NEED_POWER = 3;
+    public static final int STATUS_OUTPUT_FULL = 4;
+    public static final int STATUS_NO_RECIPE = 5;
+
+    public static final int LEACH_PROCESS_TICKS = 100;
+    public static final int DISTILL_PROCESS_TICKS = 80;
+    public static final int ELECTROLYSIS_PROCESS_TICKS = 90;
+
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITY_TYPES =
             DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, EarthChemistry.MODID);
 
-    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<LeachingVatBlockEntity>> LEACHING_VAT_BE =
-            BLOCK_ENTITY_TYPES.register("leaching_vat", () -> new BlockEntityType<>(
-                    LeachingVatBlockEntity::new, ChemistryBlocks.LEACHING_VAT.get()));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ChemistryMachineBlockEntity>> LAB_BENCH_BE =
+            BLOCK_ENTITY_TYPES.register("lab_bench", () ->
+                    new BlockEntityType<>(
+                            (pos, state) -> new ChemistryMachineBlockEntity(ChemistryBlockEntities.LAB_BENCH_BE.get(), pos, state, MachineKind.LAB_BENCH),
+                            ChemistryBlocks.LAB_BENCH.get()));
 
-    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<DistillationColumnBlockEntity>> DISTILLATION_COLUMN_BE =
-            BLOCK_ENTITY_TYPES.register("distillation_column", () -> new BlockEntityType<>(
-                    DistillationColumnBlockEntity::new, ChemistryBlocks.DISTILLATION_COLUMN.get()));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ChemistryMachineBlockEntity>> DISTILLATION_COLUMN_BE =
+            BLOCK_ENTITY_TYPES.register("distillation_column", () ->
+                    new BlockEntityType<>(
+                            (pos, state) -> new ChemistryMachineBlockEntity(ChemistryBlockEntities.DISTILLATION_COLUMN_BE.get(), pos, state, MachineKind.DISTILLATION_COLUMN),
+                            ChemistryBlocks.DISTILLATION_COLUMN.get()));
 
-    public static final int LEACH_PROCESS_TICKS = 100;
-    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ElectrolysisCellBlockEntity>> ELECTROLYSIS_CELL_BE =
-            BLOCK_ENTITY_TYPES.register("electrolysis_cell", () -> new BlockEntityType<>(
-                    ElectrolysisCellBlockEntity::new, ChemistryBlocks.ELECTROLYSIS_CELL.get()));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ChemistryMachineBlockEntity>> ELECTROLYSIS_CELL_BE =
+            BLOCK_ENTITY_TYPES.register("electrolysis_cell", () ->
+                    new BlockEntityType<>(
+                            (pos, state) -> new ChemistryMachineBlockEntity(ChemistryBlockEntities.ELECTROLYSIS_CELL_BE.get(), pos, state, MachineKind.ELECTROLYSIS_CELL),
+                            ChemistryBlocks.ELECTROLYSIS_CELL.get()));
 
-    public static final int DISTILL_PROCESS_TICKS = 80;
-    public static final int ELECTROLYSIS_PROCESS_TICKS = 80;
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ChemistryMachineBlockEntity>> LEACHING_VAT_BE =
+            BLOCK_ENTITY_TYPES.register("leaching_vat", () ->
+                    new BlockEntityType<>(
+                            (pos, state) -> new ChemistryMachineBlockEntity(ChemistryBlockEntities.LEACHING_VAT_BE.get(), pos, state, MachineKind.LEACHING_VAT),
+                            ChemistryBlocks.LEACHING_VAT.get()));
 
     private ChemistryBlockEntities() {}
 
@@ -49,239 +91,350 @@ public final class ChemistryBlockEntities {
         return ChemistryItems.PURIFIED_METAL_POWDER.get();
     }
 
-    /** Pure logic helper for leaching batch yield calculation (unit-tested). */
-    public static int computeLeachingYield(boolean hasAcidCharge, boolean hasCatalystBoost) {
-        if (!hasAcidCharge) return 0;
-        return hasCatalystBoost ? 3 : 2;
+    public static ItemStack stackForId(String itemId, int count) {
+        if (itemId == null || itemId.isEmpty() || count <= 0) return ItemStack.EMPTY;
+        Identifier key = Identifier.tryParse(itemId);
+        if (key == null) return ItemStack.EMPTY;
+        Item item = BuiltInRegistries.ITEM.getValue(key);
+        if (item == Items.AIR) return ItemStack.EMPTY;
+        return new ItemStack(item, count);
     }
 
-    public static final class LeachingVatBlockEntity extends BlockEntity {
-        private int acidCharges;
-        private ItemStack inputStack = ItemStack.EMPTY;
-        private ItemStack outputStack = ItemStack.EMPTY;
-        private int progressTicks;
+    public static String idOf(ItemStack stack) {
+        if (stack.isEmpty()) return "";
+        return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+    }
 
-        public LeachingVatBlockEntity(BlockPos pos, BlockState state) {
-            super(LEACHING_VAT_BE.get(), pos, state);
-        }
+    public static final class ChemistryMachineBlockEntity extends BlockEntity implements Container, MenuProvider {
+        private final MachineKind kind;
+        private final NonNullList<ItemStack> items = NonNullList.withSize(SLOT_COUNT, ItemStack.EMPTY);
 
-        public int acidCharges() { return acidCharges; }
-        public int progressTicks() { return progressTicks; }
-        public ItemStack inputStack() { return inputStack; }
-        public ItemStack outputStack() { return outputStack; }
+        private int progress;
+        private int maxProgress;
+        private int statusCode = STATUS_IDLE;
+        private int envValue;
+        private int auxFlag;
 
-        public void addAcidCharges(int amount) {
-            this.acidCharges = Math.min(16, this.acidCharges + amount);
-            setChanged();
-        }
-
-        public boolean insertOre(ItemStack ore) {
-            if (!inputStack.isEmpty() || !outputStack.isEmpty() || acidCharges <= 0) {
-                return false;
+        private final ContainerData data = new ContainerData() {
+            @Override
+            public int get(int index) {
+                return switch (index) {
+                    case 0 -> progress;
+                    case 1 -> maxProgress;
+                    case 2 -> statusCode;
+                    case 3 -> envValue;
+                    case 4 -> auxFlag;
+                    default -> 0;
+                };
             }
-            this.inputStack = ore.copyWithCount(1);
-            this.progressTicks = 0;
-            setChanged();
-            return true;
-        }
 
-        public ItemStack takeOutput() {
-            ItemStack out = this.outputStack;
-            this.outputStack = ItemStack.EMPTY;
-            setChanged();
-            return out;
-        }
-
-        public static void serverTick(Level level, BlockPos pos, BlockState state, LeachingVatBlockEntity be) {
-            if (be.inputStack.isEmpty() || be.acidCharges <= 0) {
-                return;
-            }
-            be.progressTicks++;
-            if (level instanceof ServerLevel sl && be.progressTicks % 20 == 0) {
-                sl.sendParticles(ParticleTypes.BUBBLE_POP, pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5, 4, 0.2, 0.1, 0.2, 0.01);
-            }
-            if (be.progressTicks >= LEACH_PROCESS_TICKS) {
-                Item purified = purifiedPowderForOre(be.inputStack.getItem());
-                int yield = computeLeachingYield(true, false);
-                be.outputStack = new ItemStack(purified, yield);
-                be.inputStack = ItemStack.EMPTY;
-                be.acidCharges = Math.max(0, be.acidCharges - 1);
-                be.progressTicks = 0;
-                level.playSound(null, pos, SoundEvents.BREWING_STAND_BREW, SoundSource.BLOCKS, 0.7f, 1.15f);
-                if (level instanceof ServerLevel sl) {
-                    sl.sendParticles(ParticleTypes.HAPPY_VILLAGER, pos.getX() + 0.5, pos.getY() + 1.05, pos.getZ() + 0.5, 8, 0.25, 0.15, 0.25, 0.02);
+            @Override
+            public void set(int index, int value) {
+                switch (index) {
+                    case 0 -> progress = value;
+                    case 1 -> maxProgress = Math.max(1, value);
+                    case 2 -> statusCode = value;
+                    case 3 -> envValue = value;
+                    case 4 -> auxFlag = value;
+                    default -> {}
                 }
-                be.setChanged();
             }
-        }
 
-        @Override
-        protected void saveAdditional(ValueOutput output) {
-            super.saveAdditional(output);
-            output.putInt("acid_charges", acidCharges);
-            output.putInt("progress_ticks", progressTicks);
-            output.storeNullable("input_stack", ItemStack.CODEC, inputStack.isEmpty() ? null : inputStack);
-            output.storeNullable("output_stack", ItemStack.CODEC, outputStack.isEmpty() ? null : outputStack);
-        }
-
-        @Override
-        protected void loadAdditional(ValueInput input) {
-            super.loadAdditional(input);
-            acidCharges = Math.max(0, input.getIntOr("acid_charges", 0));
-            progressTicks = Math.max(0, input.getIntOr("progress_ticks", 0));
-            inputStack = input.read("input_stack", ItemStack.CODEC).orElse(ItemStack.EMPTY);
-            outputStack = input.read("output_stack", ItemStack.CODEC).orElse(ItemStack.EMPTY);
-        }
-    }
-
-    public static final class DistillationColumnBlockEntity extends BlockEntity {
-        private int waterBatches;
-        private int progressTicks;
-        private ItemStack outputStack = ItemStack.EMPTY;
-
-        public DistillationColumnBlockEntity(BlockPos pos, BlockState state) {
-            super(DISTILLATION_COLUMN_BE.get(), pos, state);
-        }
-
-        public int waterBatches() { return waterBatches; }
-        public int progressTicks() { return progressTicks; }
-        public ItemStack outputStack() { return outputStack; }
-
-        public boolean addWaterBatch() {
-            if (waterBatches >= 8) return false;
-            waterBatches++;
-            setChanged();
-            return true;
-        }
-
-        public ItemStack takeOutput() {
-            ItemStack out = this.outputStack;
-            this.outputStack = ItemStack.EMPTY;
-            setChanged();
-            return out;
-        }
-
-        public static void serverTick(Level level, BlockPos pos, BlockState state, DistillationColumnBlockEntity be) {
-            if (be.waterBatches <= 0 || !be.outputStack.isEmpty()) {
-                return;
+            @Override
+            public int getCount() {
+                return DATA_COUNT;
             }
-            double heatC = ChemistryBlocks.detectHeatBelow(level, pos);
-            if (heatC < 100.0) {
-                return;
-            }
-            be.progressTicks++;
-            if (level instanceof ServerLevel sl && be.progressTicks % 20 == 0) {
-                sl.sendParticles(ParticleTypes.CLOUD, pos.getX() + 0.5, pos.getY() + 1.1, pos.getZ() + 0.5, 3, 0.15, 0.15, 0.15, 0.02);
-            }
-            if (be.progressTicks >= DISTILL_PROCESS_TICKS) {
-                be.waterBatches--;
-                be.progressTicks = 0;
-                be.outputStack = new ItemStack(ChemistryItems.ALKALI_SALT.get(), 2);
-                level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.6f, 1.25f);
-                be.setChanged();
-            }
+        };
+
+        public ChemistryMachineBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, MachineKind kind) {
+            super(type, pos, state);
+            this.kind = kind;
+            this.maxProgress = kind.defaultTicks();
         }
 
-        @Override
-        protected void saveAdditional(ValueOutput output) {
-            super.saveAdditional(output);
-            output.putInt("water_batches", waterBatches);
-            output.putInt("progress_ticks", progressTicks);
-            output.storeNullable("output_stack", ItemStack.CODEC, outputStack.isEmpty() ? null : outputStack);
+        public MachineKind kind() {
+            return kind;
         }
 
-        @Override
-        protected void loadAdditional(ValueInput input) {
-            super.loadAdditional(input);
-            waterBatches = Math.max(0, input.getIntOr("water_batches", 0));
-            progressTicks = Math.max(0, input.getIntOr("progress_ticks", 0));
-            outputStack = input.read("output_stack", ItemStack.CODEC).orElse(ItemStack.EMPTY);
-        }
-    }
-
-    public static final class ElectrolysisCellBlockEntity extends BlockEntity {
-        private int electrolyteCharges;
-        private int electrodeCharges;
-        private int progressTicks;
-        private ItemStack outputAcid = ItemStack.EMPTY;
-        private ItemStack outputAlkali = ItemStack.EMPTY;
-
-        public ElectrolysisCellBlockEntity(BlockPos pos, BlockState state) {
-            super(ELECTROLYSIS_CELL_BE.get(), pos, state);
+        public ContainerData containerData() {
+            return data;
         }
 
-        public int electrolyteCharges() { return electrolyteCharges; }
-        public int electrodeCharges() { return electrodeCharges; }
-        public int progressTicks() { return progressTicks; }
-        public boolean hasOutput() { return !outputAcid.isEmpty() || !outputAlkali.isEmpty(); }
-
-        public boolean loadElectrolyte() {
-            if (electrolyteCharges >= 8) return false;
-            electrolyteCharges += 2;
-            setChanged();
-            return true;
+        public boolean hasAcidInside() {
+            return items.get(SLOT_PRIMARY).is(ChemistryItems.ACID_FLASK.get())
+                    || items.get(SLOT_REAGENT).is(ChemistryItems.ACID_FLASK.get());
         }
 
-        public boolean insertCopperElectrode() {
-            if (electrodeCharges >= 8) return false;
-            electrodeCharges += 2;
-            setChanged();
-            return true;
+        public static void serverTick(Level level, BlockPos pos, BlockState state, ChemistryMachineBlockEntity be) {
+            be.tickMachine(level, pos, state);
         }
 
-        public ItemStack takeAcidOutput() {
-            ItemStack out = outputAcid;
-            outputAcid = ItemStack.EMPTY;
-            setChanged();
-            return out;
-        }
+        private void tickMachine(Level level, BlockPos pos, BlockState state) {
+            boolean dirty = false;
 
-        public ItemStack takeAlkaliOutput() {
-            ItemStack out = outputAlkali;
-            outputAlkali = ItemStack.EMPTY;
-            setChanged();
-            return out;
-        }
-
-        public static void serverTick(Level level, BlockPos pos, BlockState state, ElectrolysisCellBlockEntity be) {
-            if (be.electrolyteCharges <= 0 || be.hasOutput()) return;
-            boolean externalPower = ChemistryBlocks.hasAdjacentElectricPower(level, pos);
-            if (!externalPower && be.electrodeCharges <= 0) return;
-            be.progressTicks++;
-            if (level instanceof ServerLevel sl && be.progressTicks % 20 == 0) {
-                sl.sendParticles(ParticleTypes.ELECTRIC_SPARK, pos.getX() + 0.5, pos.getY() + 1.05, pos.getZ() + 0.5, 4, 0.2, 0.1, 0.2, 0.01);
-            }
-            if (be.progressTicks >= ELECTROLYSIS_PROCESS_TICKS) {
-                be.electrolyteCharges--;
-                if (!externalPower) {
-                    be.electrodeCharges = Math.max(0, be.electrodeCharges - 1);
+            // Update world-space blockstate cues
+            if (kind == MachineKind.LEACHING_VAT && state.hasProperty(ChemistryBlocks.LeachingVatBlock.FILLED)) {
+                boolean shouldFill = hasAcidInside() || progress > 0;
+                if (state.getValue(ChemistryBlocks.LeachingVatBlock.FILLED) != shouldFill) {
+                    level.setBlock(pos, state.setValue(ChemistryBlocks.LeachingVatBlock.FILLED, shouldFill), 3);
                 }
-                be.progressTicks = 0;
-                be.outputAcid = new ItemStack(ChemistryItems.ACID_FLASK.get(), 2);
-                be.outputAlkali = new ItemStack(ChemistryItems.ALKALI_SALT.get(), 1);
-                level.playSound(null, pos, SoundEvents.BREWING_STAND_BREW, SoundSource.BLOCKS, 0.7f, 1.2f);
-                be.setChanged();
+            }
+
+            String primaryId = idOf(items.get(SLOT_PRIMARY));
+            String reagentId = idOf(items.get(SLOT_REAGENT));
+            Optional<ChemistryRecipe> matchOpt = ChemistryRecipeCatalog.findMatch(kind, primaryId, reagentId);
+
+            // Evaluate environment metrics even while idle so the GUI meter is always live
+            double heatC = 25.0;
+            boolean externalPower = false;
+            boolean hasCopperElectrode = !items.get(SLOT_REAGENT).isEmpty()
+                    && ChemistryRecipeCatalog.ELECTRODE_COPPER_ID.equals(reagentId);
+            boolean hasCatalyst = !items.get(SLOT_CATALYST).isEmpty()
+                    && ChemistryRecipeCatalog.CATALYST_CRYSTAL_ID.equals(idOf(items.get(SLOT_CATALYST)));
+
+            switch (kind) {
+                case DISTILLATION_COLUMN -> {
+                    heatC = ChemistryBlocks.detectHeatBelow(level, pos);
+                    envValue = (int) Math.round(heatC);
+                    auxFlag = heatC >= 100.0 ? 1 : 0;
+                }
+                case ELECTROLYSIS_CELL -> {
+                    externalPower = ChemistryBlocks.hasAdjacentElectricPower(level, pos);
+                    envValue = externalPower ? 100 : (hasCopperElectrode ? 65 : 0);
+                    auxFlag = externalPower ? 2 : (hasCopperElectrode ? 1 : 0);
+                }
+                case LEACHING_VAT -> {
+                    envValue = hasCatalyst ? 100 : (hasAcidInside() ? 60 : 0);
+                    auxFlag = hasCatalyst ? 1 : 0;
+                }
+                case LAB_BENCH -> {
+                    envValue = 100;
+                    auxFlag = 1;
+                }
+            }
+
+            if (matchOpt.isEmpty()) {
+                statusCode = (items.get(SLOT_PRIMARY).isEmpty() && items.get(SLOT_REAGENT).isEmpty())
+                        ? STATUS_IDLE : STATUS_NO_RECIPE;
+                if (progress != 0) {
+                    progress = 0;
+                    dirty = true;
+                }
+                updateDistillationActive(level, pos, state, false);
+                if (dirty) setChanged();
+                return;
+            }
+
+            ChemistryRecipe recipe = matchOpt.get();
+            boolean useCatalyst = recipe.supportsCatalystBoost() && hasCatalyst;
+            int out0Count = recipe.supportsCatalystBoost()
+                    ? ChemistryMath.computeLeachingYield(true, useCatalyst)
+                    : recipe.out0Count();
+            ItemStack out0 = stackForId(recipe.out0Id(), out0Count);
+            ItemStack out1 = recipe.hasSecondaryOutput() ? stackForId(recipe.out1Id(), recipe.out1Count()) : ItemStack.EMPTY;
+
+            // Environment gates
+            if (kind == MachineKind.DISTILLATION_COLUMN && heatC < 100.0) {
+                statusCode = STATUS_NEED_HEAT;
+                if (progress > 0) {
+                    progress = Math.max(0, progress - 2);
+                    dirty = true;
+                }
+                updateDistillationActive(level, pos, state, false);
+                if (dirty) setChanged();
+                return;
+            }
+            if (kind == MachineKind.ELECTROLYSIS_CELL && !externalPower && !hasCopperElectrode) {
+                statusCode = STATUS_NEED_POWER;
+                if (progress > 0) {
+                    progress = Math.max(0, progress - 2);
+                    dirty = true;
+                }
+                if (dirty) setChanged();
+                return;
+            }
+
+            // Output space check
+            if (!canFitOutput(SLOT_OUT_0, out0) || (!out1.isEmpty() && !canFitOutput(SLOT_OUT_1, out1))) {
+                statusCode = STATUS_OUTPUT_FULL;
+                updateDistillationActive(level, pos, state, false);
+                return;
+            }
+
+            // Compute effective process ticks (heat speeds up distillation!)
+            int effectiveMax = recipe.processTicks();
+            if (kind == MachineKind.DISTILLATION_COLUMN) {
+                double eff = ChemistryMath.distillationEfficiency(heatC);
+                effectiveMax = Math.max(30, (int) Math.round(recipe.processTicks() * (1.25 - 0.55 * eff)));
+            }
+            maxProgress = effectiveMax;
+            statusCode = STATUS_RUNNING;
+            progress++;
+            dirty = true;
+
+            updateDistillationActive(level, pos, state, true);
+
+            if (level instanceof ServerLevel sl && progress % 20 == 0) {
+                spawnWorkingParticles(sl, pos);
+            }
+
+            if (progress >= maxProgress) {
+                progress = 0;
+                // Consume inputs
+                items.get(SLOT_PRIMARY).shrink(1);
+                if (recipe.requiresReagent()) {
+                    items.get(SLOT_REAGENT).shrink(1);
+                } else if (kind == MachineKind.ELECTROLYSIS_CELL && !externalPower && hasCopperElectrode) {
+                    items.get(SLOT_REAGENT).shrink(1);
+                }
+                if (useCatalyst) {
+                    items.get(SLOT_CATALYST).shrink(1);
+                }
+                // Insert outputs
+                insertOutput(SLOT_OUT_0, out0);
+                if (!out1.isEmpty()) {
+                    insertOutput(SLOT_OUT_1, out1);
+                }
+                playCompletionSound(level, pos);
+            }
+
+            if (dirty) {
+                setChanged();
             }
         }
 
+        private void updateDistillationActive(Level level, BlockPos pos, BlockState state, boolean active) {
+            if (kind == MachineKind.DISTILLATION_COLUMN && state.hasProperty(ChemistryBlocks.DistillationColumnBlock.ACTIVE)) {
+                if (state.getValue(ChemistryBlocks.DistillationColumnBlock.ACTIVE) != active) {
+                    level.setBlock(pos, state.setValue(ChemistryBlocks.DistillationColumnBlock.ACTIVE, active), 3);
+                }
+            }
+        }
+
+        private void spawnWorkingParticles(ServerLevel sl, BlockPos pos) {
+            double cx = pos.getX() + 0.5;
+            double cy = pos.getY() + 1.05;
+            double cz = pos.getZ() + 0.5;
+            switch (kind) {
+                case DISTILLATION_COLUMN -> sl.sendParticles(ParticleTypes.CLOUD, cx, cy, cz, 3, 0.15, 0.12, 0.15, 0.02);
+                case ELECTROLYSIS_CELL -> sl.sendParticles(ParticleTypes.ELECTRIC_SPARK, cx, cy, cz, 4, 0.2, 0.1, 0.2, 0.01);
+                case LEACHING_VAT -> sl.sendParticles(ParticleTypes.SPLASH, cx, cy, cz, 4, 0.2, 0.08, 0.2, 0.02);
+                case LAB_BENCH -> sl.sendParticles(ParticleTypes.ENCHANT, cx, cy, cz, 3, 0.18, 0.1, 0.18, 0.02);
+            }
+        }
+
+        private void playCompletionSound(Level level, BlockPos pos) {
+            switch (kind) {
+                case DISTILLATION_COLUMN -> level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.55f, 1.25f);
+                case ELECTROLYSIS_CELL -> level.playSound(null, pos, SoundEvents.BREWING_STAND_BREW, SoundSource.BLOCKS, 0.65f, 1.25f);
+                case LEACHING_VAT -> level.playSound(null, pos, SoundEvents.BREWING_STAND_BREW, SoundSource.BLOCKS, 0.7f, 1.05f);
+                case LAB_BENCH -> level.playSound(null, pos, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.BLOCKS, 0.5f, 1.2f);
+            }
+        }
+
+        private boolean canFitOutput(int slot, ItemStack incoming) {
+            if (incoming.isEmpty()) return true;
+            ItemStack existing = items.get(slot);
+            if (existing.isEmpty()) return true;
+            if (!ItemStack.isSameItemSameComponents(existing, incoming)) return false;
+            return existing.getCount() + incoming.getCount() <= Math.min(existing.getMaxStackSize(), getMaxStackSize());
+        }
+
+        private void insertOutput(int slot, ItemStack incoming) {
+            if (incoming.isEmpty()) return;
+            ItemStack existing = items.get(slot);
+            if (existing.isEmpty()) {
+                items.set(slot, incoming.copy());
+            } else {
+                existing.grow(incoming.getCount());
+            }
+        }
+
+        // === MenuProvider ===
+        @Override
+        public Component getDisplayName() {
+            return Component.translatable(kind.titleKey());
+        }
+
+        @Override
+        public AbstractContainerMenu createMenu(int containerId, Inventory playerInv, Player player) {
+            return new ChemistryMachineMenu(containerId, playerInv, this, data);
+        }
+
+        // === Container ===
+        @Override
+        public int getContainerSize() {
+            return SLOT_COUNT;
+        }
+
+        @Override
+        public boolean isEmpty() {
+            for (ItemStack stack : items) {
+                if (!stack.isEmpty()) return false;
+            }
+            return true;
+        }
+
+        @Override
+        public ItemStack getItem(int slot) {
+            return items.get(slot);
+        }
+
+        @Override
+        public ItemStack removeItem(int slot, int amount) {
+            ItemStack result = ContainerHelper.removeItem(items, slot, amount);
+            if (!result.isEmpty()) setChanged();
+            return result;
+        }
+
+        @Override
+        public ItemStack removeItemNoUpdate(int slot) {
+            return ContainerHelper.takeItem(items, slot);
+        }
+
+        @Override
+        public void setItem(int slot, ItemStack stack) {
+            items.set(slot, stack);
+            if (stack.getCount() > getMaxStackSize()) {
+                stack.setCount(getMaxStackSize());
+            }
+            setChanged();
+        }
+
+        @Override
+        public boolean stillValid(Player player) {
+            return Container.stillValidBlockEntity(this, player);
+        }
+
+        @Override
+        public void clearContent() {
+            items.clear();
+            setChanged();
+        }
+
+        @Override
+        public boolean canPlaceItem(int slot, ItemStack stack) {
+            if (slot == SLOT_OUT_0 || slot == SLOT_OUT_1) return false;
+            return ChemistryRecipeCatalog.acceptsSlot(kind, slot, idOf(stack));
+        }
+
+        // === Persistence (MC 26.1.2 ValueInput/ValueOutput) ===
         @Override
         protected void saveAdditional(ValueOutput output) {
             super.saveAdditional(output);
-            output.putInt("electrolyte_charges", electrolyteCharges);
-            output.putInt("electrode_charges", electrodeCharges);
-            output.putInt("progress_ticks", progressTicks);
-            output.storeNullable("output_acid", ItemStack.CODEC, outputAcid.isEmpty() ? null : outputAcid);
-            output.storeNullable("output_alkali", ItemStack.CODEC, outputAlkali.isEmpty() ? null : outputAlkali);
+            ContainerHelper.saveAllItems(output, items);
+            output.putInt("Progress", progress);
+            output.putInt("MaxProgress", maxProgress);
+            output.putInt("StatusCode", statusCode);
         }
 
         @Override
         protected void loadAdditional(ValueInput input) {
             super.loadAdditional(input);
-            electrolyteCharges = Math.max(0, input.getIntOr("electrolyte_charges", 0));
-            electrodeCharges = Math.max(0, input.getIntOr("electrode_charges", 0));
-            progressTicks = Math.max(0, input.getIntOr("progress_ticks", 0));
-            outputAcid = input.read("output_acid", ItemStack.CODEC).orElse(ItemStack.EMPTY);
-            outputAlkali = input.read("output_alkali", ItemStack.CODEC).orElse(ItemStack.EMPTY);
+            ContainerHelper.loadAllItems(input, items);
+            progress = Math.max(0, input.getIntOr("Progress", 0));
+            maxProgress = Math.max(1, input.getIntOr("MaxProgress", kind.defaultTicks()));
+            statusCode = Math.max(0, input.getIntOr("StatusCode", STATUS_IDLE));
         }
     }
 }

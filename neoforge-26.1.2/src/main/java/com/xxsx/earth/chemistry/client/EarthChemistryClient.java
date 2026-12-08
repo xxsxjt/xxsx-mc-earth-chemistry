@@ -3,20 +3,40 @@ package com.xxsx.earth.chemistry.client;
 import com.xxsx.earth.chemistry.EarthChemistry;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
-@EventBusSubscriber(modid = EarthChemistry.MODID, value = Dist.CLIENT)
+/**
+ * Client-side wiring for Earth: Chemistry v0.4.0:
+ * registers the Vanilla+ ChemistryMachineScreen and rich discipline/facility tooltips.
+ */
 public final class EarthChemistryClient {
     private EarthChemistryClient() {}
 
-    @SubscribeEvent
-    public static void onTooltip(ItemTooltipEvent event) {
+    public static void register(IEventBus modBus) {
+        modBus.addListener(EarthChemistryClient::registerMenuScreens);
+        NeoForge.EVENT_BUS.addListener(EarthChemistryClient::onTooltip);
+    }
+
+    private static void registerMenuScreens(RegisterMenuScreensEvent event) {
+        event.register(EarthChemistry.CHEMISTRY_MACHINE_MENU.get(), ChemistryMachineScreen::new);
+    }
+
+    private static void onTooltip(ItemTooltipEvent event) {
         String key = event.getItemStack().getItem().getDescriptionId();
         if (key.startsWith("item.earth_chemistry.") || key.startsWith("block.earth_chemistry.")) {
             event.getToolTip().add(Component.translatable("tooltip.earth_chemistry.discipline").withStyle(ChatFormatting.AQUA));
+        }
+        if (key.equals("block.earth_chemistry.lab_bench")) {
+            event.getToolTip().add(Component.translatable("tooltip.earth_chemistry.lab_bench").withStyle(ChatFormatting.GRAY));
+        } else if (key.equals("block.earth_chemistry.distillation_column")) {
+            event.getToolTip().add(Component.translatable("tooltip.earth_chemistry.distillation_column").withStyle(ChatFormatting.GRAY));
+        } else if (key.equals("block.earth_chemistry.electrolysis_cell")) {
+            event.getToolTip().add(Component.translatable("tooltip.earth_chemistry.electrolysis_cell").withStyle(ChatFormatting.GRAY));
+        } else if (key.equals("block.earth_chemistry.leaching_vat")) {
+            event.getToolTip().add(Component.translatable("tooltip.earth_chemistry.leaching_vat").withStyle(ChatFormatting.GRAY));
         }
     }
 }

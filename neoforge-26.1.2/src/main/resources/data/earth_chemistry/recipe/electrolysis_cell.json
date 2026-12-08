@@ -1,13 +1,13 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    "C R",
+    "C K",
     "IGI",
     "III"
   ],
   "key": {
     "C": "minecraft:copper_ingot",
-    "R": "minecraft:redstone",
+    "K": "minecraft:charcoal",
     "I": "minecraft:iron_ingot",
     "G": "minecraft:glass"
   },
