@@ -139,6 +139,33 @@ public final class ChemistryItems {
         }
     }
 
+    public static final class AlkaliSaltItem extends Item {
+        public AlkaliSaltItem(Properties properties) { super(properties); }
+
+        @Override
+        public InteractionResult use(Level level, Player player, InteractionHand hand) {
+            ItemStack stack = player.getItemInHand(hand);
+            if (!player.isShiftKeyDown()) return InteractionResult.PASS;
+            if (!level.isClientSide() && level instanceof ServerLevel sl) {
+                AABB area = player.getBoundingBox().inflate(5.0D);
+                int purified = 0;
+                for (LivingEntity ally : sl.getEntitiesOfClass(LivingEntity.class, area, e -> e instanceof Player || e.isAlliedTo(player))) {
+                    boolean cleared = ally.removeEffect(MobEffects.POISON) | ally.removeEffect(MobEffects.WITHER)
+                            | ally.removeEffect(MobEffects.WEAKNESS) | ally.removeEffect(MobEffects.HUNGER);
+                    if (cleared) purified++;
+                }
+                if (!player.getAbilities().instabuild) stack.shrink(1);
+                sl.playSound(null, player.blockPosition(), SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.7F, 1.35F);
+                sl.sendParticles(ParticleTypes.CLOUD, player.getX(), player.getY() + 0.9D, player.getZ(), 18, 1.5D, 0.4D, 1.5D, 0.04D);
+                sl.sendParticles(ParticleTypes.END_ROD, player.getX(), player.getY() + 1.0D, player.getZ(), 12, 1.2D, 0.5D, 1.2D, 0.03D);
+                player.getCooldowns().addCooldown(stack, 60);
+                player.sendOverlayMessage(Component.translatable("message.earth_chemistry.alkali_pulse", purified));
+                return InteractionResult.SUCCESS;
+            }
+            return InteractionResult.SUCCESS;
+        }
+    }
+
     public static final class NeutralizingSalveItem extends Item {
         public NeutralizingSalveItem(Properties props) { super(props); }
 

@@ -1,6 +1,8 @@
 package com.xxsx.earth.chemistry.client;
 
+import com.xxsx.earth.chemistry.ChemistryBlockEntities;
 import com.xxsx.earth.chemistry.EarthChemistry;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.neoforged.bus.api.IEventBus;
@@ -17,7 +19,15 @@ public final class EarthChemistryClient {
 
     public static void register(IEventBus modBus) {
         modBus.addListener(EarthChemistryClient::registerMenuScreens);
+        modBus.addListener(EarthChemistryClient::registerBlockEntityRenderers);
         NeoForge.EVENT_BUS.addListener(EarthChemistryClient::onTooltip);
+    }
+
+    private static void registerBlockEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerBlockEntityRenderer(ChemistryBlockEntities.LAB_BENCH_BE.get(), ChemistryBlockEntityRenderer::new);
+        event.registerBlockEntityRenderer(ChemistryBlockEntities.DISTILLATION_COLUMN_BE.get(), ChemistryBlockEntityRenderer::new);
+        event.registerBlockEntityRenderer(ChemistryBlockEntities.ELECTROLYSIS_CELL_BE.get(), ChemistryBlockEntityRenderer::new);
+        event.registerBlockEntityRenderer(ChemistryBlockEntities.LEACHING_VAT_BE.get(), ChemistryBlockEntityRenderer::new);
     }
 
     private static void registerMenuScreens(RegisterMenuScreensEvent event) {

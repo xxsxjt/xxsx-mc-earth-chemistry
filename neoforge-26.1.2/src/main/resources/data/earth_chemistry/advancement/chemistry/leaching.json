@@ -1,0 +1,27 @@
+{
+  "display": {
+    "icon": {
+      "id": "earth_chemistry:leaching_vat"
+    },
+    "title": {
+      "translate": "advancement.earth_chemistry.leaching.title"
+    },
+    "description": {
+      "translate": "advancement.earth_chemistry.leaching.desc"
+    },
+    "frame": "goal"
+  },
+  "criteria": {
+    "has_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "earth_chemistry:leaching_vat"
+          }
+        ]
+      }
+    }
+  },
+  "parent": "earth_chemistry:chemistry/root"
+}

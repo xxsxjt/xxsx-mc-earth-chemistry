@@ -1,0 +1,29 @@
+{
+  "display": {
+    "icon": {
+      "id": "earth_chemistry:lab_bench"
+    },
+    "title": {
+      "translate": "advancement.earth_chemistry.root.title"
+    },
+    "description": {
+      "translate": "advancement.earth_chemistry.root.desc"
+    },
+    "frame": "task",
+    "background": "minecraft:block/polished_andesite",
+    "show_toast": false,
+    "announce_to_chat": false
+  },
+  "criteria": {
+    "has_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "earth_chemistry:lab_bench"
+          }
+        ]
+      }
+    }
+  }
+}

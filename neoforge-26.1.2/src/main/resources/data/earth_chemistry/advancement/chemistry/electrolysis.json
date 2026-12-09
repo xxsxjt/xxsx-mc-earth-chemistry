@@ -1,0 +1,27 @@
+{
+  "display": {
+    "icon": {
+      "id": "earth_chemistry:electrolysis_cell"
+    },
+    "title": {
+      "translate": "advancement.earth_chemistry.electrolysis.title"
+    },
+    "description": {
+      "translate": "advancement.earth_chemistry.electrolysis.desc"
+    },
+    "frame": "task"
+  },
+  "criteria": {
+    "has_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "earth_chemistry:electrolysis_cell"
+          }
+        ]
+      }
+    }
+  },
+  "parent": "earth_chemistry:chemistry/distillation"
+}

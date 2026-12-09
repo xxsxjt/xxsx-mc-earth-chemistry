@@ -16,6 +16,9 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.Container;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -102,6 +105,20 @@ public final class ChemistryBlocks {
         return false;
     }
 
+    private static boolean tryCatalystOverdrive(ItemStack stack, Level level, BlockPos pos, Player player) {
+        if (!stack.is(ChemistryItems.CATALYST_CRYSTAL.get())) return false;
+        if (!level.isClientSide() && level instanceof ServerLevel sl
+                && sl.getBlockEntity(pos) instanceof ChemistryMachineBlockEntity be
+                && be.injectCatalystBoost()) {
+            if (!player.getAbilities().instabuild) stack.shrink(1);
+            sl.playSound(null, pos, SoundEvents.BREWING_STAND_BREW, SoundSource.BLOCKS, 0.85F, 1.45F);
+            sl.sendParticles(ParticleTypes.WITCH, pos.getX() + 0.5D, pos.getY() + 1.05D, pos.getZ() + 0.5D, 16, 0.3D, 0.25D, 0.3D, 0.05D);
+            player.sendOverlayMessage(Component.translatable("message.earth_chemistry.catalyst_overdrive"));
+            return true;
+        }
+        return false;
+    }
+
     private static InteractionResult openMachineMenu(Level level, BlockPos pos, Player player) {
         if (level.isClientSide()) return InteractionResult.SUCCESS;
         if (player instanceof ServerPlayer serverPlayer && level.getBlockEntity(pos) instanceof ChemistryMachineBlockEntity be) {
@@ -174,6 +191,7 @@ public final class ChemistryBlocks {
         @Override
         protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
+            if (tryCatalystOverdrive(stack, level, pos, player)) return InteractionResult.SUCCESS;
             return openMachineMenu(level, pos, player);
         }
 
@@ -255,6 +273,7 @@ public final class ChemistryBlocks {
         @Override
         protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
+            if (tryCatalystOverdrive(stack, level, pos, player)) return InteractionResult.SUCCESS;
             return openMachineMenu(level, pos, player);
         }
 
@@ -330,6 +349,7 @@ public final class ChemistryBlocks {
         @Override
         protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
+            if (tryCatalystOverdrive(stack, level, pos, player)) return InteractionResult.SUCCESS;
             return openMachineMenu(level, pos, player);
         }
 
@@ -431,6 +451,7 @@ public final class ChemistryBlocks {
                 }
                 return InteractionResult.SUCCESS;
             }
+            if (tryCatalystOverdrive(stack, level, pos, player)) return InteractionResult.SUCCESS;
             return openMachineMenu(level, pos, player);
         }
 

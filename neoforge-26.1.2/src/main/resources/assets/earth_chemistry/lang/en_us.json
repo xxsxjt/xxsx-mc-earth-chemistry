@@ -71,5 +71,19 @@
   "lore.earth_chemistry.chm_distillation.name": "Fractional Distillation Theory",
   "lore.earth_chemistry.chm_electrolysis.name": "Chlor-Alkali & Metal Electrolysis",
   "lore.earth_chemistry.chm_hydrometallurgy.name": "Hydrometallurgical Ore Leaching",
-  "lore.earth_chemistry.chm_resonant_catalysis.name": "Metallic Salt Catalysis"
+  "lore.earth_chemistry.chm_resonant_catalysis.name": "Metallic Salt Catalysis",
+  "message.earth_chemistry.catalyst_overdrive": "Catalyst Overdrive! Reaction progress surged!",
+  "message.earth_chemistry.alkali_pulse": "Exothermic Alkali Pulse purified %s ally/allies!",
+  "advancement.earth_chemistry.root.title": "Foundations of Chemistry",
+  "advancement.earth_chemistry.root.desc": "Build a Lab Bench to begin analytical stoichiometry.",
+  "advancement.earth_chemistry.distillation.title": "Fractional Vapor",
+  "advancement.earth_chemistry.distillation.desc": "Assemble a Distillation Column over a heat source.",
+  "advancement.earth_chemistry.electrolysis.title": "Splitting Bonds",
+  "advancement.earth_chemistry.electrolysis.desc": "Power an Electrolysis Cell to separate pure elements.",
+  "advancement.earth_chemistry.leaching.title": "Acid Bath",
+  "advancement.earth_chemistry.leaching.desc": "Construct a Leaching Vat to extract purified metal powders.",
+  "advancement.earth_chemistry.catalyst_overdrive.title": "Catalytic Surge",
+  "advancement.earth_chemistry.catalyst_overdrive.desc": "Synthesize a Catalyst Crystal to overdrive reactions in-world.",
+  "advancement.earth_chemistry.master_chemist.title": "Volatile Mastery",
+  "advancement.earth_chemistry.master_chemist.desc": "Brew a tactical Acid Flask."
 }

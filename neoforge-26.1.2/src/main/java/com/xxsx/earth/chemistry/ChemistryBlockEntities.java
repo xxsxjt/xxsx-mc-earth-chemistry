@@ -24,7 +24,15 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import org.jetbrains.annotations.Nullable;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
@@ -158,6 +166,36 @@ public final class ChemistryBlockEntities {
 
         public ContainerData containerData() {
             return data;
+        }
+
+        public int statusCode() { return statusCode; }
+        public int progress() { return progress; }
+        public int maxProgress() { return Math.max(1, maxProgress); }
+
+        public boolean injectCatalystBoost() {
+            if (statusCode != STATUS_RUNNING && items.get(SLOT_PRIMARY).isEmpty()) return false;
+            this.progress = Math.min(Math.max(1, maxProgress) - 1, this.progress + Math.max(20, maxProgress / 2));
+            syncToClient();
+            return true;
+        }
+
+        public void syncToClient() {
+            setChanged();
+            if (level instanceof ServerLevel sl) {
+                BlockState st = getBlockState();
+                sl.sendBlockUpdated(worldPosition, st, st, Block.UPDATE_ALL);
+            }
+        }
+
+        @Override
+        public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+            return saveWithoutMetadata(registries);
+        }
+
+        @Override
+        @Nullable
+        public Packet<ClientGamePacketListener> getUpdatePacket() {
+            return ClientboundBlockEntityDataPacket.create(this);
         }
 
         public boolean hasAcidInside() {
@@ -398,7 +436,7 @@ public final class ChemistryBlockEntities {
             if (stack.getCount() > getMaxStackSize()) {
                 stack.setCount(getMaxStackSize());
             }
-            setChanged();
+            syncToClient();
         }
 
         @Override
