@@ -2,24 +2,32 @@ package com.xxsx.earth.chemistry;
 
 import com.xxsx.earth.chemistry.ChemistryBlockEntities.ChemistryMachineBlockEntity;
 import com.xxsx.earth.core.api.v1.EarthCoreApi;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.Container;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
@@ -27,14 +35,19 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 /**
- * All 4 Earth: Chemistry v0.4.0 machines implement EntityBlock + Vanilla+ MenuProvider GUI.
- * Zero right-click-ActionBar-only placeholder blocks!
+ * All 4 Earth: Chemistry v0.5.0 laboratory stations:
+ * - True 3D sculpted non-occluding models with HORIZONTAL_FACING and accurate VoxelShapes
+ * - Real Vanilla+ 256x256 MenuProvider GUI + ambient chemical particles/sounds
  */
 public final class ChemistryBlocks {
     public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(EarthChemistry.MODID);
@@ -42,25 +55,25 @@ public final class ChemistryBlocks {
     public static final DeferredBlock<Block> LAB_BENCH = BLOCKS.registerBlock(
             "lab_bench",
             LabBenchBlock::new,
-            () -> BlockBehaviour.Properties.of().strength(2.5f).sound(SoundType.WOOD)
+            () -> BlockBehaviour.Properties.of().strength(2.5f).sound(SoundType.WOOD).noOcclusion()
     );
-
     public static final DeferredBlock<Block> DISTILLATION_COLUMN = BLOCKS.registerBlock(
             "distillation_column",
             DistillationColumnBlock::new,
-            () -> BlockBehaviour.Properties.of().strength(3.5f).requiresCorrectToolForDrops().sound(SoundType.METAL)
+            () -> BlockBehaviour.Properties.of().strength(3.5f).requiresCorrectToolForDrops().sound(SoundType.COPPER).noOcclusion()
+                    .lightLevel(s -> s.getValue(DistillationColumnBlock.ACTIVE) ? 10 : 0)
     );
-
     public static final DeferredBlock<Block> ELECTROLYSIS_CELL = BLOCKS.registerBlock(
             "electrolysis_cell",
             ElectrolysisCellBlock::new,
-            () -> BlockBehaviour.Properties.of().strength(3.5f).requiresCorrectToolForDrops().sound(SoundType.METAL)
+            () -> BlockBehaviour.Properties.of().strength(3.5f).requiresCorrectToolForDrops().sound(SoundType.METAL).noOcclusion()
+                    .lightLevel(s -> 5)
     );
-
     public static final DeferredBlock<Block> LEACHING_VAT = BLOCKS.registerBlock(
             "leaching_vat",
             LeachingVatBlock::new,
-            () -> BlockBehaviour.Properties.of().strength(3.2f).requiresCorrectToolForDrops().sound(SoundType.STONE)
+            () -> BlockBehaviour.Properties.of().strength(3.5f).requiresCorrectToolForDrops().sound(SoundType.STONE).noOcclusion()
+                    .lightLevel(s -> s.getValue(LeachingVatBlock.FILLED) ? 6 : 0)
     );
 
     private ChemistryBlocks() {}
@@ -91,8 +104,7 @@ public final class ChemistryBlocks {
 
     private static InteractionResult openMachineMenu(Level level, BlockPos pos, Player player) {
         if (level.isClientSide()) return InteractionResult.SUCCESS;
-        if (player instanceof ServerPlayer serverPlayer
-                && level.getBlockEntity(pos) instanceof ChemistryMachineBlockEntity be) {
+        if (player instanceof ServerPlayer serverPlayer && level.getBlockEntity(pos) instanceof ChemistryMachineBlockEntity be) {
             serverPlayer.openMenu(be, buf -> buf.writeBlockPos(pos));
             return InteractionResult.CONSUME;
         }
@@ -107,8 +119,37 @@ public final class ChemistryBlocks {
     }
 
     public static final class LabBenchBlock extends Block implements EntityBlock {
+        public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
+        private static final VoxelShape SHAPE = Block.box(0.0D, 0.0D, 0.0D, 16.0D, 14.0D, 16.0D);
+
         public LabBenchBlock(Properties props) {
             super(props);
+            this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));
+        }
+
+        @Override
+        protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+            builder.add(FACING);
+        }
+
+        @Override
+        public BlockState getStateForPlacement(BlockPlaceContext ctx) {
+            return this.defaultBlockState().setValue(FACING, ctx.getHorizontalDirection().getOpposite());
+        }
+
+        @Override
+        protected BlockState rotate(BlockState state, Rotation rotation) {
+            return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
+        }
+
+        @Override
+        protected BlockState mirror(BlockState state, Mirror mirror) {
+            return state.rotate(mirror.getRotation(state.getValue(FACING)));
+        }
+
+        @Override
+        protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+            return SHAPE;
         }
 
         @Override
@@ -144,16 +185,52 @@ public final class ChemistryBlocks {
     }
 
     public static final class DistillationColumnBlock extends Block implements EntityBlock {
+        public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
         public static final BooleanProperty ACTIVE = BooleanProperty.create("active");
+        private static final VoxelShape SHAPE = Block.box(1.0D, 0.0D, 1.0D, 15.0D, 16.0D, 15.0D);
 
         public DistillationColumnBlock(Properties props) {
             super(props);
-            this.registerDefaultState(this.stateDefinition.any().setValue(ACTIVE, false));
+            this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(ACTIVE, false));
         }
 
         @Override
         protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-            builder.add(ACTIVE);
+            builder.add(FACING, ACTIVE);
+        }
+
+        @Override
+        public BlockState getStateForPlacement(BlockPlaceContext ctx) {
+            return this.defaultBlockState().setValue(FACING, ctx.getHorizontalDirection().getOpposite()).setValue(ACTIVE, false);
+        }
+
+        @Override
+        protected BlockState rotate(BlockState state, Rotation rotation) {
+            return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
+        }
+
+        @Override
+        protected BlockState mirror(BlockState state, Mirror mirror) {
+            return state.rotate(mirror.getRotation(state.getValue(FACING)));
+        }
+
+        @Override
+        protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+            return SHAPE;
+        }
+
+        @Override
+        public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
+            if (!state.getValue(ACTIVE)) return;
+            double cx = pos.getX() + 0.5D;
+            double cz = pos.getZ() + 0.5D;
+            level.addParticle(ParticleTypes.CLOUD, cx + (random.nextDouble() - 0.5D) * 0.25D, pos.getY() + 1.05D, cz + (random.nextDouble() - 0.5D) * 0.25D, 0.0D, 0.03D, 0.0D);
+            if (random.nextFloat() < 0.35F) {
+                level.addParticle(ParticleTypes.FLAME, cx + (random.nextDouble() - 0.5D) * 0.3D, pos.getY() + 0.16D, cz + (random.nextDouble() - 0.5D) * 0.3D, 0.0D, 0.01D, 0.0D);
+            }
+            if (random.nextFloat() < 0.12F) {
+                level.playLocalSound(cx, pos.getY() + 0.5D, cz, SoundEvents.BREWING_STAND_BREW, SoundSource.BLOCKS, 0.35F, 1.15F, false);
+            }
         }
 
         @Override
@@ -189,8 +266,46 @@ public final class ChemistryBlocks {
     }
 
     public static final class ElectrolysisCellBlock extends Block implements EntityBlock {
+        public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
+        private static final VoxelShape SHAPE = Block.box(0.5D, 0.0D, 0.5D, 15.5D, 15.0D, 15.5D);
+
         public ElectrolysisCellBlock(Properties props) {
             super(props);
+            this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));
+        }
+
+        @Override
+        protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+            builder.add(FACING);
+        }
+
+        @Override
+        public BlockState getStateForPlacement(BlockPlaceContext ctx) {
+            return this.defaultBlockState().setValue(FACING, ctx.getHorizontalDirection().getOpposite());
+        }
+
+        @Override
+        protected BlockState rotate(BlockState state, Rotation rotation) {
+            return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
+        }
+
+        @Override
+        protected BlockState mirror(BlockState state, Mirror mirror) {
+            return state.rotate(mirror.getRotation(state.getValue(FACING)));
+        }
+
+        @Override
+        protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+            return SHAPE;
+        }
+
+        @Override
+        public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
+            if (random.nextFloat() < 0.25F) {
+                double x = pos.getX() + 0.3D + random.nextDouble() * 0.4D;
+                double z = pos.getZ() + 0.3D + random.nextDouble() * 0.4D;
+                level.addParticle(ParticleTypes.ELECTRIC_SPARK, x, pos.getY() + 0.92D, z, 0.0D, 0.02D, 0.0D);
+            }
         }
 
         @Override
@@ -226,16 +341,61 @@ public final class ChemistryBlocks {
     }
 
     public static final class LeachingVatBlock extends Block implements EntityBlock {
+        public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
         public static final BooleanProperty FILLED = BooleanProperty.create("filled");
+        private static final VoxelShape SHAPE = Block.box(0.5D, 0.0D, 0.5D, 15.5D, 15.5D, 15.5D);
 
         public LeachingVatBlock(Properties props) {
             super(props);
-            this.registerDefaultState(this.stateDefinition.any().setValue(FILLED, false));
+            this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(FILLED, false));
         }
 
         @Override
         protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-            builder.add(FILLED);
+            builder.add(FACING, FILLED);
+        }
+
+        @Override
+        public BlockState getStateForPlacement(BlockPlaceContext ctx) {
+            return this.defaultBlockState().setValue(FACING, ctx.getHorizontalDirection().getOpposite()).setValue(FILLED, false);
+        }
+
+        @Override
+        protected BlockState rotate(BlockState state, Rotation rotation) {
+            return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
+        }
+
+        @Override
+        protected BlockState mirror(BlockState state, Mirror mirror) {
+            return state.rotate(mirror.getRotation(state.getValue(FACING)));
+        }
+
+        @Override
+        protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+            return SHAPE;
+        }
+
+        @Override
+        public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
+            if (!state.getValue(FILLED)) return;
+            if (random.nextFloat() < 0.35F) {
+                double x = pos.getX() + 0.25D + random.nextDouble() * 0.5D;
+                double z = pos.getZ() + 0.25D + random.nextDouble() * 0.5D;
+                level.addParticle(ParticleTypes.ITEM_SLIME, x, pos.getY() + 0.82D, z, 0.0D, 0.04D, 0.0D);
+                level.addParticle(ParticleTypes.SMOKE, x, pos.getY() + 0.88D, z, 0.0D, 0.02D, 0.0D);
+            }
+        }
+
+        @Override
+        public void stepOn(Level level, BlockPos pos, BlockState state, Entity entity) {
+            if (!level.isClientSide() && state.getValue(FILLED) && entity instanceof LivingEntity living && !entity.isSteppingCarefully()) {
+                if (level instanceof ServerLevel sl && level.getGameTime() % 20 == 0) {
+                    living.hurtServer(sl, sl.damageSources().magic(), 1.5F);
+                    sl.sendParticles(ParticleTypes.ITEM_SLIME, entity.getX(), pos.getY() + 0.95D, entity.getZ(), 5, 0.2D, 0.1D, 0.2D, 0.03D);
+                    sl.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.35F, 1.5F);
+                }
+            }
+            super.stepOn(level, pos, state, entity);
         }
 
         @Override
@@ -260,7 +420,6 @@ public final class ChemistryBlocks {
         @Override
         protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
-            // Preserve tactile pH assay when right-clicking a Leaching Vat with a Litmus Strip
             if (stack.is(ChemistryItems.LITMUS_STRIP.get())) {
                 if (!level.isClientSide() && level.getBlockEntity(pos) instanceof ChemistryMachineBlockEntity be) {
                     if (be.hasAcidInside()) {

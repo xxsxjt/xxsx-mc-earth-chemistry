@@ -1,10 +1,34 @@
 {
   "variants": {
-    "filled=false": {
+    "filled=false,facing=north": {
       "model": "earth_chemistry:block/leaching_vat"
     },
-    "filled=true": {
+    "filled=true,facing=north": {
       "model": "earth_chemistry:block/leaching_vat_filled"
+    },
+    "filled=false,facing=east": {
+      "model": "earth_chemistry:block/leaching_vat",
+      "y": 90
+    },
+    "filled=true,facing=east": {
+      "model": "earth_chemistry:block/leaching_vat_filled",
+      "y": 90
+    },
+    "filled=false,facing=south": {
+      "model": "earth_chemistry:block/leaching_vat",
+      "y": 180
+    },
+    "filled=true,facing=south": {
+      "model": "earth_chemistry:block/leaching_vat_filled",
+      "y": 180
+    },
+    "filled=false,facing=west": {
+      "model": "earth_chemistry:block/leaching_vat",
+      "y": 270
+    },
+    "filled=true,facing=west": {
+      "model": "earth_chemistry:block/leaching_vat_filled",
+      "y": 270
     }
   }
 }

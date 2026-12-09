@@ -147,8 +147,8 @@ class ChemistryStage10ComplianceTest {
         assertNoDuplicateDisplayNames(enUs, "en_us.json");
 
         // 6. Version sync check
-        assertEquals("0.4.1", EarthChemistry.VERSION);
-        assertTrue(Files.readString(RES.resolve("META-INF/neoforge.mods.toml")).contains("version = \"0.4.1\""));
+        assertEquals("0.5.0", EarthChemistry.VERSION);
+        assertTrue(Files.readString(RES.resolve("META-INF/neoforge.mods.toml")).contains("version = \"0.5.0\""));
     }
 
     private static void assertNoDuplicateDisplayNames(String langJson, String filename) {
@@ -160,6 +160,20 @@ class ChemistryStage10ComplianceTest {
             String val = m.group(2);
             String prev = seenValues.putIfAbsent(val, key);
             assertNull(prev, "[LANG-DUP-NAME] Duplicate display name [ + val + ] in " + filename + " for " + prev + " and " + key);
+        }
+    }
+
+    @Test
+    void allBlockModelsAreSculpted3D() throws Exception {
+        Path modelDir = RES.resolve("assets/earth_chemistry/models/block");
+        try (var stream = Files.list(modelDir)) {
+            var files = stream.filter(p -> p.toString().endsWith(".json")).toList();
+            assertFalse(files.isEmpty());
+            for (Path f : files) {
+                String json = Files.readString(f);
+                assertFalse(json.contains("minecraft:block/cube_all"), "Flat cube_all forbidden: " + f.getFileName());
+                assertTrue(json.contains("\"elements\""), "Block model must define 3D elements: " + f.getFileName());
+            }
         }
     }
 }

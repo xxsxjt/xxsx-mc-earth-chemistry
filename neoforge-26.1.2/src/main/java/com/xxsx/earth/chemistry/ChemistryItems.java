@@ -115,20 +115,24 @@ public final class ChemistryItems {
         public InteractionResult use(Level level, Player player, InteractionHand hand) {
             if (level.isClientSide()) return InteractionResult.SUCCESS;
             ItemStack stack = player.getItemInHand(hand);
-            if (!player.isShiftKeyDown()) {
-                return InteractionResult.PASS;
-            }
             if (level instanceof ServerLevel sl) {
-                AABB area = player.getBoundingBox().inflate(3.5);
+                var look = player.getLookAngle();
+                double cx = player.getX() + look.x * 2.4D;
+                double cy = player.getY() + 0.9D + look.y * 1.4D;
+                double cz = player.getZ() + look.z * 2.4D;
+                AABB area = new AABB(cx - 2.6D, cy - 1.6D, cz - 2.6D, cx + 2.6D, cy + 1.8D, cz + 2.6D);
                 int affected = 0;
                 for (LivingEntity target : sl.getEntitiesOfClass(LivingEntity.class, area, e -> e != player && e.isAlive())) {
-                    target.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 160, 1));
-                    target.hurt(sl.damageSources().magic(), 4.0f);
+                    target.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 180, 1));
+                    target.addEffect(new MobEffectInstance(MobEffects.POISON, 80, 0));
+                    target.hurtServer(sl, sl.damageSources().magic(), 5.0f);
                     affected++;
                 }
-                sl.sendParticles(ParticleTypes.ITEM_SLIME, player.getX(), player.getY() + 1.0, player.getZ(), 18, 1.4, 0.5, 1.4, 0.05);
+                sl.sendParticles(ParticleTypes.ITEM_SLIME, cx, cy, cz, 26, 1.3, 0.5, 1.3, 0.08);
+                sl.sendParticles(ParticleTypes.SMOKE, cx, cy + 0.2, cz, 12, 0.9, 0.4, 0.9, 0.03);
                 sl.playSound(null, player.blockPosition(), SoundEvents.SPLASH_POTION_BREAK, SoundSource.PLAYERS, 0.9f, 0.95f);
                 if (!player.isCreative()) stack.shrink(1);
+                player.getCooldowns().addCooldown(stack, 18);
                 player.sendOverlayMessage(Component.translatable("message.earth_chemistry.acid_splash", affected));
             }
             return InteractionResult.SUCCESS;
@@ -143,10 +147,14 @@ public final class ChemistryItems {
             if (level.isClientSide()) return InteractionResult.SUCCESS;
             ItemStack stack = player.getItemInHand(hand);
             player.removeEffect(MobEffects.POISON);
+            player.removeEffect(MobEffects.WITHER);
             player.removeEffect(MobEffects.HUNGER);
+            player.removeEffect(MobEffects.WEAKNESS);
+            player.heal(4.0F);
             if (!player.isCreative()) stack.shrink(1);
             if (level instanceof ServerLevel sl) {
-                sl.sendParticles(ParticleTypes.HAPPY_VILLAGER, player.getX(), player.getY() + 1.0, player.getZ(), 10, 0.4, 0.4, 0.4, 0.02);
+                sl.sendParticles(ParticleTypes.HAPPY_VILLAGER, player.getX(), player.getY() + 1.0, player.getZ(), 14, 0.45, 0.45, 0.45, 0.03);
+                sl.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.3, player.getZ(), 4, 0.3, 0.2, 0.3, 0.02);
                 sl.playSound(null, player.blockPosition(), SoundEvents.HONEY_DRINK.value(), SoundSource.PLAYERS, 0.8f, 1.1f);
             }
             player.sendOverlayMessage(Component.translatable("message.earth_chemistry.salve_used"));

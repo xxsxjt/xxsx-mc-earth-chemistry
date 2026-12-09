@@ -1,7 +1,19 @@
 {
   "variants": {
-    "": {
+    "facing=north": {
       "model": "earth_chemistry:block/electrolysis_cell"
+    },
+    "facing=east": {
+      "model": "earth_chemistry:block/electrolysis_cell",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "earth_chemistry:block/electrolysis_cell",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "earth_chemistry:block/electrolysis_cell",
+      "y": 270
     }
   }
 }
