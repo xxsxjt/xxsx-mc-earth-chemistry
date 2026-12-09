@@ -64,5 +64,12 @@
   "message.earth_chemistry.litmus_vat_neutral": "Litmus Assay: Leaching Vat pH 7.00 [NEUTRAL - Empty]",
   "message.earth_chemistry.litmus_reading": "Litmus Assay: pH %s [%s] | Salt %s g/L | Spirit Qi %s g/L",
   "message.earth_chemistry.acid_splash": "Splashed corrosive acid onto %s nearby targets!",
-  "message.earth_chemistry.salve_used": "Neutralizing Salve applied: cleared Poison and Hunger."
+  "message.earth_chemistry.salve_used": "Neutralizing Salve applied: cleared Poison and Hunger.",
+  "earth_lore.discipline.chm": "Chemistry & Hydrometallurgy",
+  "lore.earth_chemistry.chm_root.name": "Foundations of Chemistry",
+  "lore.earth_chemistry.chm_ph_titration.name": "pH Assay & Titration",
+  "lore.earth_chemistry.chm_distillation.name": "Fractional Distillation Theory",
+  "lore.earth_chemistry.chm_electrolysis.name": "Chlor-Alkali & Metal Electrolysis",
+  "lore.earth_chemistry.chm_hydrometallurgy.name": "Hydrometallurgical Ore Leaching",
+  "lore.earth_chemistry.chm_resonant_catalysis.name": "Metallic Salt Catalysis"
 }

@@ -1,7 +1,8 @@
 {
-  "id": "earth_chemistry:chm",
   "code": "CHM",
-  "name": "Chemistry & Hydrometallurgy",
+  "order": 17,
   "color": "#4FD1C5",
-  "description": "Stoichiometric acid-alkali reactions, distillation, electrolysis, and metal leaching"
+  "icon": "earth_chemistry:lab_bench",
+  "home_mod": "earth_chemistry",
+  "has_root": true
 }

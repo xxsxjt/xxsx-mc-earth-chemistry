@@ -1,12 +1,35 @@
 {
-  "id": "earth_chemistry:chm_resonant_catalysis",
   "discipline": "earth_chemistry:chm",
-  "title": "Resonant Cross-Discipline Catalysis",
-  "prerequisites": [
-    "earth_chemistry:chm_electrolysis",
-    "earth_chemistry:chm_hydrometallurgy"
-  ],
   "tier": 3,
-  "x": 360,
-  "y": 0
+  "gate": "soft",
+  "requires": [
+    {
+      "all": "earth_chemistry:chm_electrolysis"
+    },
+    {
+      "all": "earth_chemistry:chm_hydrometallurgy"
+    }
+  ],
+  "item_requires": [],
+  "unlocks": [
+    {
+      "ability": "earth_chemistry:chm_resonant_catalysis"
+    }
+  ],
+  "literature": [
+    "notes"
+  ],
+  "teachers": [],
+  "research": {
+    "items": [
+      {
+        "ingredient": "earth_chemistry:catalyst_crystal",
+        "count": 1
+      }
+    ],
+    "ticks": 1200
+  },
+  "fail_codes": [],
+  "name_key": "lore.earth_chemistry.chm_resonant_catalysis.name",
+  "desc_key": "lore.earth_chemistry.chm_resonant_catalysis"
 }

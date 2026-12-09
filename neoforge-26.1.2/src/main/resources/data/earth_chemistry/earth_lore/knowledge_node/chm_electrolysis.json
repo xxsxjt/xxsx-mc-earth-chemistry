@@ -1,11 +1,32 @@
 {
-  "id": "earth_chemistry:chm_electrolysis",
   "discipline": "earth_chemistry:chm",
-  "title": "Chlor-Alkali & Metal Electrolysis",
-  "prerequisites": [
-    "earth_chemistry:chm_ph_titration"
-  ],
   "tier": 2,
-  "x": 240,
-  "y": 0
+  "gate": "soft",
+  "requires": [
+    {
+      "all": "earth_chemistry:chm_ph_titration"
+    }
+  ],
+  "item_requires": [],
+  "unlocks": [
+    {
+      "ability": "earth_chemistry:chm_electrolysis"
+    }
+  ],
+  "literature": [
+    "notes"
+  ],
+  "teachers": [],
+  "research": {
+    "items": [
+      {
+        "ingredient": "earth_chemistry:acid_flask",
+        "count": 1
+      }
+    ],
+    "ticks": 800
+  },
+  "fail_codes": [],
+  "name_key": "lore.earth_chemistry.chm_electrolysis.name",
+  "desc_key": "lore.earth_chemistry.chm_electrolysis"
 }

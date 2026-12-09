@@ -1,11 +1,32 @@
 {
-  "id": "earth_chemistry:chm_hydrometallurgy",
   "discipline": "earth_chemistry:chm",
-  "title": "Hydrometallurgical Ore Leaching",
-  "prerequisites": [
-    "earth_chemistry:chm_distillation"
-  ],
   "tier": 2,
-  "x": 240,
-  "y": 90
+  "gate": "soft",
+  "requires": [
+    {
+      "all": "earth_chemistry:chm_distillation"
+    }
+  ],
+  "item_requires": [],
+  "unlocks": [
+    {
+      "ability": "earth_chemistry:chm_hydrometallurgy"
+    }
+  ],
+  "literature": [
+    "notes"
+  ],
+  "teachers": [],
+  "research": {
+    "items": [
+      {
+        "ingredient": "earth_chemistry:alkali_salt",
+        "count": 2
+      }
+    ],
+    "ticks": 800
+  },
+  "fail_codes": [],
+  "name_key": "lore.earth_chemistry.chm_hydrometallurgy.name",
+  "desc_key": "lore.earth_chemistry.chm_hydrometallurgy"
 }
