@@ -23,5 +23,8 @@
       }
     }
   },
-  "parent": "earth_chemistry:chemistry/distillation"
+  "parent": "earth_chemistry:chemistry/distillation",
+  "rewards": {
+    "experience": 40
+  }
 }

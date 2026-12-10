@@ -1,9 +1,11 @@
 package com.xxsx.earth.chemistry;
 
+import net.minecraft.world.WorldlyContainer;
 import com.xxsx.earth.chemistry.ChemistryRecipeCatalog.ChemistryRecipe;
 import com.xxsx.earth.chemistry.ChemistryRecipeCatalog.MachineKind;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -113,7 +115,24 @@ public final class ChemistryBlockEntities {
         return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
     }
 
-    public static final class ChemistryMachineBlockEntity extends BlockEntity implements Container, MenuProvider {
+    public static final class ChemistryMachineBlockEntity extends BlockEntity implements WorldlyContainer, MenuProvider {
+        private static final int[] SLOTS_INPUT = { SLOT_PRIMARY, SLOT_REAGENT, SLOT_CATALYST };
+        private static final int[] SLOTS_OUTPUT = { SLOT_OUT_0, SLOT_OUT_1 };
+
+        @Override
+        public int[] getSlotsForFace(Direction side) {
+            return side == Direction.DOWN ? SLOTS_OUTPUT : SLOTS_INPUT;
+        }
+
+        @Override
+        public boolean canPlaceItemThroughFace(int index, ItemStack stack, @Nullable Direction direction) {
+            return direction != Direction.DOWN && index < SLOT_OUT_0;
+        }
+
+        @Override
+        public boolean canTakeItemThroughFace(int index, ItemStack stack, Direction direction) {
+            return direction == Direction.DOWN && index >= SLOT_OUT_0;
+        }
         private final MachineKind kind;
         private final NonNullList<ItemStack> items = NonNullList.withSize(SLOT_COUNT, ItemStack.EMPTY);
 
