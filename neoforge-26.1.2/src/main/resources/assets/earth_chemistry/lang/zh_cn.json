@@ -14,10 +14,10 @@
   "item.earth_chemistry.neutralizing_salve": "酸碱中和药膏",
   "item.earth_chemistry.catalyst_crystal": "金属盐催化晶",
   "tooltip.earth_chemistry.discipline": "地球系列 · 化学与湿法冶金",
-  "tooltip.earth_chemistry.lab_bench": "右键打开实验台界面：配制无机酸、助熔剂、催化晶与中和药膏。",
-  "tooltip.earth_chemistry.distillation_column": "右键打开分馏界面：底部需 >=100°C 热源（篝火/熔岩/锻造火炉）。",
-  "tooltip.earth_chemistry.electrolysis_cell": "右键打开电解界面：接相邻电源或放入铜锭作原电池电极。",
-  "tooltip.earth_chemistry.leaching_vat": "右键打开浸出界面：酸浸提纯粗矿，可放入催化晶增产至 3×。",
+  "tooltip.earth_chemistry.lab_bench": "右键打开实验台界面配制试剂；手持催化晶右键机台可【催化超频】，支持红石比较器信号。",
+  "tooltip.earth_chemistry.distillation_column": "需底部 >=100°C 热源分馏提纯；手持催化晶右键可【催化超频】，支持红石比较器读取液位/存量。",
+  "tooltip.earth_chemistry.electrolysis_cell": "接邻接电源或放铜电极电解；手持催化晶右键可【催化超频】，支持红石比较器信号。",
+  "tooltip.earth_chemistry.leaching_vat": "酸浸提纯粗矿至 3× 产出（满酸对非潜行生物有腐蚀性）；支持催化晶超频与红石比较器信号。",
   "screen.earth_chemistry.status.idle": "待机：请放入反应物",
   "screen.earth_chemistry.status.running": "反应进行中 %s%%",
   "screen.earth_chemistry.status.need_heat": "缺热源 (%s°C < 100°C)",
@@ -85,5 +85,7 @@
   "advancement.earth_chemistry.catalyst_overdrive.title": "催化超频",
   "advancement.earth_chemistry.catalyst_overdrive.desc": "合成催化晶体，右键化学设备即可在世界内瞬间加速反应。",
   "advancement.earth_chemistry.master_chemist.title": "酸蚀掌控者",
-  "advancement.earth_chemistry.master_chemist.desc": "制备战术强酸瓶。"
+  "advancement.earth_chemistry.master_chemist.desc": "制备战术强酸瓶。",
+  "tooltip.earth_chemistry.alkali_salt": "酸碱中和原料；潜行右键释放【放热净化脉冲】，驱散负面效果并灼伤邻近敌怪。",
+  "tooltip.earth_chemistry.catalyst_crystal": "放入浸出槽增产，或直接手持右键任意化学机台触发【现场催化超频】加速反应。"
 }

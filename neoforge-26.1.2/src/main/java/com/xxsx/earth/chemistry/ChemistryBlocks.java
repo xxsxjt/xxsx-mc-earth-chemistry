@@ -1,5 +1,6 @@
 package com.xxsx.earth.chemistry;
 
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import com.xxsx.earth.chemistry.ChemistryBlockEntities.ChemistryMachineBlockEntity;
 import com.xxsx.earth.core.api.v1.EarthCoreApi;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -200,6 +201,16 @@ public final class ChemistryBlocks {
             dropMachineContents(level, pos, this);
             super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
         }
+        @Override
+        protected boolean hasAnalogOutputSignal(BlockState state) {
+            return true;
+        }
+
+        @Override
+        protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
+            return AbstractContainerMenu.getRedstoneSignalFromBlockEntity(level.getBlockEntity(pos));
+        }
+
     }
 
     public static final class DistillationColumnBlock extends Block implements EntityBlock {
@@ -282,6 +293,16 @@ public final class ChemistryBlocks {
             dropMachineContents(level, pos, this);
             super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
         }
+        @Override
+        protected boolean hasAnalogOutputSignal(BlockState state) {
+            return true;
+        }
+
+        @Override
+        protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
+            return AbstractContainerMenu.getRedstoneSignalFromBlockEntity(level.getBlockEntity(pos));
+        }
+
     }
 
     public static final class ElectrolysisCellBlock extends Block implements EntityBlock {
@@ -358,6 +379,16 @@ public final class ChemistryBlocks {
             dropMachineContents(level, pos, this);
             super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
         }
+        @Override
+        protected boolean hasAnalogOutputSignal(BlockState state) {
+            return true;
+        }
+
+        @Override
+        protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
+            return AbstractContainerMenu.getRedstoneSignalFromBlockEntity(level.getBlockEntity(pos));
+        }
+
     }
 
     public static final class LeachingVatBlock extends Block implements EntityBlock {
@@ -460,5 +491,15 @@ public final class ChemistryBlocks {
             dropMachineContents(level, pos, this);
             super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
         }
+        @Override
+        protected boolean hasAnalogOutputSignal(BlockState state) {
+            return true;
+        }
+
+        @Override
+        protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
+            return AbstractContainerMenu.getRedstoneSignalFromBlockEntity(level.getBlockEntity(pos));
+        }
+
     }
 }

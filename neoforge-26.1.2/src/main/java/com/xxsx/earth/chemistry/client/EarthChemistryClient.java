@@ -1,6 +1,7 @@
 package com.xxsx.earth.chemistry.client;
 
 import com.xxsx.earth.chemistry.ChemistryBlockEntities;
+import com.xxsx.earth.chemistry.ChemistryItems;
 import com.xxsx.earth.chemistry.EarthChemistry;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.minecraft.ChatFormatting;
@@ -47,6 +48,10 @@ public final class EarthChemistryClient {
             event.getToolTip().add(Component.translatable("tooltip.earth_chemistry.electrolysis_cell").withStyle(ChatFormatting.GRAY));
         } else if (key.equals("block.earth_chemistry.leaching_vat")) {
             event.getToolTip().add(Component.translatable("tooltip.earth_chemistry.leaching_vat").withStyle(ChatFormatting.GRAY));
+        } else if (event.getItemStack().is(ChemistryItems.ALKALI_SALT.get())) {
+            event.getToolTip().add(Component.translatable("tooltip.earth_chemistry.alkali_salt").withStyle(ChatFormatting.GREEN));
+        } else if (event.getItemStack().is(ChemistryItems.CATALYST_CRYSTAL.get())) {
+            event.getToolTip().add(Component.translatable("tooltip.earth_chemistry.catalyst_crystal").withStyle(ChatFormatting.LIGHT_PURPLE));
         }
     }
 }

@@ -14,10 +14,10 @@
   "item.earth_chemistry.neutralizing_salve": "Neutralizing Salve",
   "item.earth_chemistry.catalyst_crystal": "Metallic Salt Catalyst",
   "tooltip.earth_chemistry.discipline": "Earth Series · Chemistry & Hydrometallurgy",
-  "tooltip.earth_chemistry.lab_bench": "Right-click to open Lab GUI: synthesize acid, flux, catalyst crystals, and salve.",
-  "tooltip.earth_chemistry.distillation_column": "Right-click to open Distillation GUI: requires >=100C heat below.",
-  "tooltip.earth_chemistry.electrolysis_cell": "Right-click to open Electrolysis GUI: use adjacent power or Copper Ingot electrodes.",
-  "tooltip.earth_chemistry.leaching_vat": "Right-click to open Leaching GUI: acid-leach raw ores (add Catalyst Crystal for 3x).",
+  "tooltip.earth_chemistry.lab_bench": "Right-Click to brew acids, flux & balm. Right-Click with Catalyst Crystal for Overdrive; supports Redstone Comparator.",
+  "tooltip.earth_chemistry.distillation_column": "Needs >=100C heat source below. Supports Catalyst Crystal Overdrive and Redstone Comparator signal.",
+  "tooltip.earth_chemistry.electrolysis_cell": "Connect power or insert copper electrodes. Supports Catalyst Crystal Overdrive and Redstone Comparator signal.",
+  "tooltip.earth_chemistry.leaching_vat": "Acid-leach raw ores up to 3x yield (filled vat corrodes non-sneaking mobs). Supports Catalyst Overdrive & Comparator.",
   "screen.earth_chemistry.status.idle": "Idle: insert reactants",
   "screen.earth_chemistry.status.running": "Reacting %s%%",
   "screen.earth_chemistry.status.need_heat": "Need Heat (%sC < 100C)",
@@ -85,5 +85,7 @@
   "advancement.earth_chemistry.catalyst_overdrive.title": "Catalytic Surge",
   "advancement.earth_chemistry.catalyst_overdrive.desc": "Synthesize a Catalyst Crystal to overdrive reactions in-world.",
   "advancement.earth_chemistry.master_chemist.title": "Volatile Mastery",
-  "advancement.earth_chemistry.master_chemist.desc": "Brew a tactical Acid Flask."
+  "advancement.earth_chemistry.master_chemist.desc": "Brew a tactical Acid Flask.",
+  "tooltip.earth_chemistry.alkali_salt": "Alkali reagent. Sneak+Right-Click to trigger an Exothermic Purification Pulse.",
+  "tooltip.earth_chemistry.catalyst_crystal": "Insert into Leaching Vat for 3x yield, or Right-Click any Chemistry station for instant Catalyst Overdrive."
 }
