@@ -16,6 +16,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Container;
+import net.minecraft.world.Containers;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
@@ -133,6 +134,15 @@ public final class ChemistryBlockEntities {
         public boolean canTakeItemThroughFace(int index, ItemStack stack, Direction direction) {
             return direction == Direction.DOWN && index >= SLOT_OUT_0;
         }
+        @Override
+        public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+            if (level != null && !level.isClientSide()) {
+                Containers.dropContents(level, pos, this);
+                level.updateNeighbourForOutputSignal(pos, state.getBlock());
+            }
+            super.preRemoveSideEffects(pos, state);
+        }
+
         private final MachineKind kind;
         private final NonNullList<ItemStack> items = NonNullList.withSize(SLOT_COUNT, ItemStack.EMPTY);
 

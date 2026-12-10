@@ -3,6 +3,8 @@ package com.xxsx.earth.chemistry;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import com.xxsx.earth.chemistry.ChemistryBlockEntities.ChemistryMachineBlockEntity;
 import com.xxsx.earth.core.api.v1.EarthCoreApi;
+import com.xxsx.earth.core.energy.EnergyRegistry;
+import com.xxsx.earth.core.energy.EnergyStorage;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.core.BlockPos;
@@ -98,8 +100,18 @@ public final class ChemistryBlocks {
     static boolean hasAdjacentElectricPower(Level level, BlockPos pos) {
         if (level.hasNeighborSignal(pos)) return true;
         for (Direction dir : Direction.values()) {
-            String adjId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos.relative(dir)).getBlock()).toString();
-            if (adjId.contains("steam_turbine") || adjId.contains("capacitor_cell") || adjId.contains("generator")) {
+            BlockPos adjPos = pos.relative(dir);
+            BlockEntity adjBe = level.getBlockEntity(adjPos);
+            if (adjBe instanceof EnergyStorage es
+                    && EnergyRegistry.ELECTRICAL_CHARGE_ID.equals(es.energyTypeId())
+                    && es.stored() > 0L) {
+                if (es.canExtract()) {
+                    es.extract(4L, false);
+                }
+                return true;
+            }
+            String adjId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(adjPos).getBlock()).toString();
+            if (adjId.contains("capacitor_cell") || adjId.contains("generator")) {
                 return true;
             }
         }
@@ -130,10 +142,7 @@ public final class ChemistryBlocks {
     }
 
     private static void dropMachineContents(Level level, BlockPos pos, Block block) {
-        if (level.getBlockEntity(pos) instanceof ChemistryMachineBlockEntity be) {
-            Containers.dropContents(level, pos, (Container) be);
-            level.updateNeighbourForOutputSignal(pos, block);
-        }
+        level.updateNeighbourForOutputSignal(pos, block);
     }
 
     public static final class LabBenchBlock extends Block implements EntityBlock {
