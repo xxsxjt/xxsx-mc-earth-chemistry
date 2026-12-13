@@ -4,6 +4,7 @@ import com.xxsx.earth.chemistry.ChemistryBlockEntities;
 import com.xxsx.earth.chemistry.ChemistryItems;
 import com.xxsx.earth.chemistry.EarthChemistry;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.renderer.entity.ThrownItemRenderer;
 import net.minecraft.network.chat.Component;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
@@ -25,6 +26,7 @@ public final class EarthChemistryClient {
         event.registerBlockEntityRenderer(ChemistryBlockEntities.DISTILLATION_COLUMN_BE.get(), ChemistryBlockEntityRenderer::new);
         event.registerBlockEntityRenderer(ChemistryBlockEntities.ELECTROLYSIS_CELL_BE.get(), ChemistryBlockEntityRenderer::new);
         event.registerBlockEntityRenderer(ChemistryBlockEntities.LEACHING_VAT_BE.get(), ChemistryBlockEntityRenderer::new);
+        event.registerEntityRenderer(EarthChemistry.THROWN_ACID_FLASK.get(), ThrownItemRenderer::new);
     }
 
     private static void onRegisterScreens(RegisterMenuScreensEvent event) {

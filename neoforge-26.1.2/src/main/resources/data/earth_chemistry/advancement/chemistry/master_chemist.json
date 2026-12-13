@@ -1,7 +1,7 @@
 {
   "display": {
     "icon": {
-      "id": "earth_chemistry:acid_flask"
+      "id": "earth_chemistry:thermite_charge"
     },
     "title": {
       "translate": "advancement.earth_chemistry.master_chemist.title"
@@ -17,7 +17,7 @@
       "conditions": {
         "items": [
           {
-            "items": "earth_chemistry:acid_flask"
+            "items": "earth_chemistry:thermite_charge"
           }
         ]
       }

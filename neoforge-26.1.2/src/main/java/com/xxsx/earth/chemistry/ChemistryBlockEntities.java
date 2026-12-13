@@ -3,6 +3,7 @@ package com.xxsx.earth.chemistry;
 import com.xxsx.earth.chemistry.ChemistryRecipeCatalog.ChemistryRecipe;
 import com.xxsx.earth.chemistry.ChemistryRecipeCatalog.MachineKind;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.particles.ParticleTypes;
@@ -21,6 +22,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.Containers;
 import net.minecraft.world.MenuProvider;
+import net.minecraft.world.WorldlyContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -42,11 +44,11 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Optional;
 
 /**
- * Unified BlockEntity implementation for all 4 Earth: Chemistry v0.9.0 workstations:
- * - Zero idle EOU power drain (only extracts EOU while STATUS_RUNNING)
- * - Galvanic Cell 4-charge 1.25x electrolysis cartridge support + External Grid 1.5x speed bonus
- * - Live pH calculation synced via ContainerData index 5 (livePhTenths)
- * - Interactive manual assist button (stir / vent / pulse / agitate) with 1s cooldown
+ * Unified BlockEntity for all 4 Earth: Chemistry v0.9.5 workstations:
+ * - Full WorldlyContainer directional hopper automation (UP=primary, SIDES=reagent/electrode/catalyst, DOWN=outputs only)
+ * - Distillation Column dynamic Vapor Pressure (45-80 sweet spot = +35% speed + 35% bonus yield; >=92 overpressure slows until [Vent])
+ * - Honest Electrolysis power (External EOU Grid 1.5x w/ zero idle drain, Galvanic Cell 1.25x 4-charge, Copper 1.0x)
+ * - Live pH telemetry + once-per-batch Litmus titration calibration + Leaching Vat physical pouring/loading
  */
 public final class ChemistryBlockEntities {
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITY_TYPES =
@@ -59,7 +61,11 @@ public final class ChemistryBlockEntities {
     public static final int SLOT_OUT_1 = 4;
     public static final int SLOT_COUNT = 5;
 
-    public static final int DATA_COUNT = 6;
+    public static final int DATA_COUNT = 7;
+
+    private static final int[] SLOTS_TOP = new int[]{SLOT_PRIMARY};
+    private static final int[] SLOTS_SIDE = new int[]{SLOT_REAGENT, SLOT_CATALYST};
+    private static final int[] SLOTS_BOTTOM = new int[]{SLOT_OUT_0, SLOT_OUT_1};
 
     public static final int STATUS_IDLE = 0;
     public static final int STATUS_RUNNING = 1;
@@ -108,7 +114,7 @@ public final class ChemistryBlockEntities {
         return new ItemStack(item, count);
     }
 
-    public static final class ChemistryMachineBlockEntity extends BlockEntity implements Container, MenuProvider {
+    public static final class ChemistryMachineBlockEntity extends BlockEntity implements WorldlyContainer, MenuProvider {
         private final MachineKind kind;
         private final NonNullList<ItemStack> items = NonNullList.withSize(SLOT_COUNT, ItemStack.EMPTY);
 
@@ -118,6 +124,8 @@ public final class ChemistryBlockEntities {
         private int envValue;
         private int auxFlag;
         private int livePhTenths = 70;
+        private int vaporPressure = 0;
+        private boolean calibratedThisBatch = false;
         private long lastAssistGameTime = -40L;
 
         private final ContainerData data = new ContainerData() {
@@ -130,6 +138,7 @@ public final class ChemistryBlockEntities {
                     case 3 -> envValue;
                     case 4 -> auxFlag;
                     case 5 -> livePhTenths;
+                    case 6 -> vaporPressure;
                     default -> 0;
                 };
             }
@@ -143,6 +152,7 @@ public final class ChemistryBlockEntities {
                     case 3 -> envValue = value;
                     case 4 -> auxFlag = value;
                     case 5 -> livePhTenths = value;
+                    case 6 -> vaporPressure = value;
                     default -> {}
                 }
             }
@@ -173,6 +183,39 @@ public final class ChemistryBlockEntities {
         public int progress() { return progress; }
         public int maxProgress() { return Math.max(1, maxProgress); }
         public int livePhTenths() { return livePhTenths; }
+        public int vaporPressure() { return vaporPressure; }
+
+        public boolean canDirectInsert(int slot, ItemStack incoming) {
+            if (incoming.isEmpty() || !canPlaceItem(slot, incoming)) return false;
+            ItemStack existing = items.get(slot);
+            if (existing.isEmpty()) return true;
+            return ItemStack.isSameItemSameComponents(existing, incoming)
+                    && existing.getCount() < Math.min(existing.getMaxStackSize(), getMaxStackSize());
+        }
+
+        public boolean tryDirectInsert(int slot, ItemStack handStack, Player player) {
+            if (!canDirectInsert(slot, handStack)) return false;
+            ItemStack existing = items.get(slot);
+            if (existing.isEmpty()) {
+                items.set(slot, handStack.copyWithCount(1));
+            } else {
+                existing.grow(1);
+            }
+            if (!player.isCreative()) {
+                handStack.shrink(1);
+            }
+            syncToClient();
+            return true;
+        }
+
+        public boolean calibrateWithLitmus() {
+            if (statusCode != STATUS_RUNNING || calibratedThisBatch) return false;
+            calibratedThisBatch = true;
+            int bonus = Math.max(12, (int) Math.round(maxProgress() * 0.25));
+            this.progress = Math.min(maxProgress() - 1, this.progress + bonus);
+            syncToClient();
+            return true;
+        }
 
         public boolean injectCatalystBoost() {
             if (statusCode != STATUS_RUNNING && items.get(SLOT_PRIMARY).isEmpty()) return false;
@@ -182,37 +225,53 @@ public final class ChemistryBlockEntities {
         }
 
         /**
-         * Interactive GUI manual assist button (Stir / Vent / Pulse / Agitate):
-         * advances active reaction by +18% with a 1-second cooldown and tactile audio/particle feedback.
+         * Station-specific interactive GUI control:
+         * - Distillation Column [Vent]: releases over-pressure cleanly into the 45-80 optimal sweet spot (+18% surge)
+         * - Electrolysis Cell [Pulse]: reverses electrode polarity to clear polarization (+20% surge)
+         * - Lab Bench [Stir] / Leaching Vat [Swirl]: vigorous manual agitation (+18% surge)
          */
         public boolean performManualAssist(Player player) {
             if (!(level instanceof ServerLevel sl)) return false;
-            if (statusCode != STATUS_RUNNING) return false;
+            if (statusCode != STATUS_RUNNING && !(kind == MachineKind.DISTILLATION_COLUMN && vaporPressure >= 65)) {
+                return false;
+            }
             long now = sl.getGameTime();
             if (now - lastAssistGameTime < 20L) return false;
             lastAssistGameTime = now;
-            int step = Math.max(8, (int) Math.round(maxProgress() * 0.18));
-            this.progress = Math.min(maxProgress() - 1, this.progress + step);
+
             double cx = worldPosition.getX() + 0.5;
             double cy = worldPosition.getY() + 1.05;
             double cz = worldPosition.getZ() + 0.5;
+
+            if (kind == MachineKind.DISTILLATION_COLUMN) {
+                // Physical pressure-relief valve: drops high pressure straight into optimal 55 sweet-spot!
+                this.vaporPressure = Math.min(this.vaporPressure, 55);
+                if (statusCode == STATUS_RUNNING) {
+                    int step = Math.max(10, (int) Math.round(maxProgress() * 0.18));
+                    this.progress = Math.min(maxProgress() - 1, this.progress + step);
+                }
+                sl.playSound(null, worldPosition, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.7F, 1.35F);
+                sl.sendParticles(ParticleTypes.CLOUD, cx, cy + 0.15, cz, 14, 0.22, 0.22, 0.22, 0.04);
+                syncToClient();
+                return true;
+            }
+
+            int step = Math.max(8, (int) Math.round(maxProgress() * (kind == MachineKind.ELECTROLYSIS_CELL ? 0.20 : 0.18)));
+            this.progress = Math.min(maxProgress() - 1, this.progress + step);
             switch (kind) {
                 case LAB_BENCH -> {
                     sl.playSound(null, worldPosition, SoundEvents.BREWING_STAND_BREW, SoundSource.BLOCKS, 0.55F, 1.35F);
                     sl.sendParticles(ParticleTypes.ENCHANT, cx, cy, cz, 8, 0.2, 0.15, 0.2, 0.03);
                 }
-                case DISTILLATION_COLUMN -> {
-                    sl.playSound(null, worldPosition, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.5F, 1.4F);
-                    sl.sendParticles(ParticleTypes.CLOUD, cx, cy + 0.1, cz, 8, 0.18, 0.18, 0.18, 0.03);
-                }
                 case ELECTROLYSIS_CELL -> {
                     sl.playSound(null, worldPosition, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.BLOCKS, 0.55F, 1.65F);
-                    sl.sendParticles(ParticleTypes.ELECTRIC_SPARK, cx, cy, cz, 10, 0.22, 0.15, 0.22, 0.04);
+                    sl.sendParticles(ParticleTypes.ELECTRIC_SPARK, cx, cy, cz, 12, 0.22, 0.15, 0.22, 0.04);
                 }
                 case LEACHING_VAT -> {
                     sl.playSound(null, worldPosition, SoundEvents.WATER_AMBIENT, SoundSource.BLOCKS, 0.65F, 1.2F);
-                    sl.sendParticles(ParticleTypes.ITEM_SLIME, cx, cy, cz, 8, 0.22, 0.12, 0.22, 0.03);
+                    sl.sendParticles(ParticleTypes.ITEM_SLIME, cx, cy, cz, 10, 0.22, 0.12, 0.22, 0.03);
                 }
+                default -> {}
             }
             syncToClient();
             return true;
@@ -223,6 +282,7 @@ public final class ChemistryBlockEntities {
             if (level instanceof ServerLevel sl) {
                 BlockState st = getBlockState();
                 sl.sendBlockUpdated(worldPosition, st, st, Block.UPDATE_ALL);
+                sl.updateNeighbourForOutputSignal(worldPosition, st.getBlock());
             }
         }
 
@@ -250,7 +310,7 @@ public final class ChemistryBlockEntities {
         private int computeLivePhTenths() {
             boolean acid = hasAcidInside();
             boolean alkali = hasAlkaliInside();
-            if (acid && alkali) return 70; // Neutralization titration
+            if (acid && alkali) return 70;
             if (acid) return kind == MachineKind.LEACHING_VAT ? 15 : 22;
             if (alkali) return 115;
             if (kind == MachineKind.ELECTROLYSIS_CELL && statusCode == STATUS_RUNNING) return 45;
@@ -286,7 +346,6 @@ public final class ChemistryBlockEntities {
             boolean hasCatalyst = !items.get(SLOT_CATALYST).isEmpty()
                     && ChemistryRecipeCatalog.CATALYST_CRYSTAL_ID.equals(idOf(items.get(SLOT_CATALYST)));
 
-            // Probe environment metrics NON-DESTRUCTIVELY (consume=false) so idle machines never drain EOU!
             switch (kind) {
                 case DISTILLATION_COLUMN -> {
                     heatC = ChemistryBlocks.detectHeatBelow(level, pos);
@@ -312,6 +371,10 @@ public final class ChemistryBlockEntities {
                 statusCode = (items.get(SLOT_PRIMARY).isEmpty() && items.get(SLOT_REAGENT).isEmpty())
                         ? STATUS_IDLE : STATUS_NO_RECIPE;
                 livePhTenths = computeLivePhTenths();
+                calibratedThisBatch = false;
+                if (kind == MachineKind.DISTILLATION_COLUMN && vaporPressure > 0 && level.getGameTime() % 4 == 0) {
+                    vaporPressure = Math.max(0, vaporPressure - 2);
+                }
                 if (progress != 0) {
                     progress = 0;
                     dirty = true;
@@ -329,10 +392,12 @@ public final class ChemistryBlockEntities {
             ItemStack out0 = stackForId(recipe.out0Id(), out0Count);
             ItemStack out1 = recipe.hasSecondaryOutput() ? stackForId(recipe.out1Id(), recipe.out1Count()) : ItemStack.EMPTY;
 
-            // Environment gates
             if (kind == MachineKind.DISTILLATION_COLUMN && heatC < 100.0) {
                 statusCode = STATUS_NEED_HEAT;
                 livePhTenths = computeLivePhTenths();
+                if (vaporPressure > 0 && level.getGameTime() % 3 == 0) {
+                    vaporPressure = Math.max(0, vaporPressure - 2);
+                }
                 if (progress > 0) {
                     progress = Math.max(0, progress - 2);
                     dirty = true;
@@ -352,7 +417,6 @@ public final class ChemistryBlockEntities {
                 return;
             }
 
-            // Output space check
             if (!canFitOutput(SLOT_OUT_0, out0) || (!out1.isEmpty() && !canFitOutput(SLOT_OUT_1, out1))) {
                 statusCode = STATUS_OUTPUT_FULL;
                 livePhTenths = computeLivePhTenths();
@@ -361,14 +425,29 @@ public final class ChemistryBlockEntities {
                 return;
             }
 
-            // Compute effective process ticks (heat speeds up distillation; external power/galvanic cell speeds up electrolysis!)
             int effectiveMax = recipe.processTicks();
+            boolean distillationSweetSpot = false;
             if (kind == MachineKind.DISTILLATION_COLUMN) {
+                // Build dynamic vapor pressure over active heat
+                if (level.getGameTime() % 3 == 0) {
+                    int gain = heatC >= 900.0 ? 3 : (heatC >= 500.0 ? 2 : 1);
+                    vaporPressure = Math.min(100, vaporPressure + gain);
+                }
                 double eff = ChemistryMath.distillationEfficiency(heatC);
-                effectiveMax = Math.max(30, (int) Math.round(recipe.processTicks() * (1.25 - 0.55 * eff)));
+                double timeScale = 1.25 - 0.55 * eff;
+                if (vaporPressure >= 45 && vaporPressure <= 80) {
+                    distillationSweetSpot = true;
+                    timeScale *= 0.74; // Sweet-spot bonus speed!
+                } else if (vaporPressure >= 92) {
+                    timeScale *= 1.55; // Over-pressurized choke until vented!
+                    if (level instanceof ServerLevel sl && level.getGameTime() % 18 == 0) {
+                        sl.sendParticles(ParticleTypes.CLOUD, pos.getX() + 0.5, pos.getY() + 1.15, pos.getZ() + 0.5, 6, 0.2, 0.15, 0.2, 0.05);
+                        sl.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.35F, 1.7F);
+                    }
+                }
+                effectiveMax = Math.max(28, (int) Math.round(recipe.processTicks() * timeScale));
             } else if (kind == MachineKind.ELECTROLYSIS_CELL) {
                 if (externalPower) {
-                    // Consume real EOU ONLY while actively running!
                     ChemistryBlocks.hasAdjacentElectricPower(level, pos, true);
                     effectiveMax = Math.max(30, (int) Math.round(recipe.processTicks() * 0.67));
                 } else if (hasGalvanicCell) {
@@ -390,7 +469,16 @@ public final class ChemistryBlockEntities {
 
             if (progress >= maxProgress) {
                 progress = 0;
-                // Consume inputs
+                calibratedThisBatch = false;
+
+                // Distillation sweet-spot reward: 35% chance for +1 extra primary distillate!
+                if (distillationSweetSpot && level.getRandom().nextFloat() < 0.35F) {
+                    ItemStack boosted = out0.copyWithCount(out0.getCount() + 1);
+                    if (canFitOutput(SLOT_OUT_0, boosted)) {
+                        out0 = boosted;
+                    }
+                }
+
                 items.get(SLOT_PRIMARY).shrink(1);
                 if (recipe.requiresReagent()) {
                     items.get(SLOT_REAGENT).shrink(1);
@@ -410,7 +498,6 @@ public final class ChemistryBlockEntities {
                 if (useCatalyst) {
                     items.get(SLOT_CATALYST).shrink(1);
                 }
-                // Insert outputs
                 insertOutput(SLOT_OUT_0, out0);
                 if (!out1.isEmpty()) {
                     insertOutput(SLOT_OUT_1, out1);
@@ -474,18 +561,33 @@ public final class ChemistryBlockEntities {
             }
         }
 
+        // === WorldlyContainer (Directional Hopper Automation) ===
         @Override
-        public Component getDisplayName() {
-            return Component.translatable(kind.titleKey());
+        public int[] getSlotsForFace(Direction side) {
+            if (side == Direction.DOWN) return SLOTS_BOTTOM;
+            if (side == Direction.UP) return SLOTS_TOP;
+            return SLOTS_SIDE;
         }
+
+        @Override
+        public boolean canPlaceItemThroughFace(int slot, ItemStack stack, @Nullable Direction dir) {
+            return canPlaceItem(slot, stack);
+        }
+
+        @Override
+        public boolean canTakeItemThroughFace(int slot, ItemStack stack, Direction dir) {
+            return dir == Direction.DOWN && (slot == SLOT_OUT_0 || slot == SLOT_OUT_1);
+        }
+
+        @Override
+        public Component getDisplayName() { return Component.translatable(kind.titleKey()); }
 
         @Override
         public AbstractContainerMenu createMenu(int containerId, Inventory playerInv, Player player) {
             return new ChemistryMachineMenu(containerId, playerInv, this, data);
         }
 
-        @Override
-        public int getContainerSize() { return SLOT_COUNT; }
+        @Override public int getContainerSize() { return SLOT_COUNT; }
 
         @Override
         public boolean isEmpty() {
@@ -495,8 +597,7 @@ public final class ChemistryBlockEntities {
             return true;
         }
 
-        @Override
-        public ItemStack getItem(int slot) { return items.get(slot); }
+        @Override public ItemStack getItem(int slot) { return items.get(slot); }
 
         @Override
         public ItemStack removeItem(int slot, int amount) {
@@ -506,9 +607,7 @@ public final class ChemistryBlockEntities {
         }
 
         @Override
-        public ItemStack removeItemNoUpdate(int slot) {
-            return ContainerHelper.takeItem(items, slot);
-        }
+        public ItemStack removeItemNoUpdate(int slot) { return ContainerHelper.takeItem(items, slot); }
 
         @Override
         public void setItem(int slot, ItemStack stack) {
@@ -519,10 +618,7 @@ public final class ChemistryBlockEntities {
             syncToClient();
         }
 
-        @Override
-        public boolean stillValid(Player player) {
-            return Container.stillValidBlockEntity(this, player);
-        }
+        @Override public boolean stillValid(Player player) { return Container.stillValidBlockEntity(this, player); }
 
         @Override
         public void clearContent() {
@@ -544,6 +640,7 @@ public final class ChemistryBlockEntities {
             output.putInt("MaxProgress", maxProgress);
             output.putInt("StatusCode", statusCode);
             output.putInt("LivePhTenths", livePhTenths);
+            output.putInt("VaporPressure", vaporPressure);
         }
 
         @Override
@@ -554,6 +651,7 @@ public final class ChemistryBlockEntities {
             maxProgress = Math.max(1, input.getIntOr("MaxProgress", kind.defaultTicks()));
             statusCode = Math.max(0, input.getIntOr("StatusCode", STATUS_IDLE));
             livePhTenths = Math.max(0, input.getIntOr("LivePhTenths", 70));
+            vaporPressure = Math.max(0, Math.min(100, input.getIntOr("VaporPressure", 0)));
         }
     }
 }

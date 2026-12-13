@@ -6,6 +6,7 @@ import com.xxsx.earth.core.energy.EnergyRegistry;
 import com.xxsx.earth.core.energy.EnergyStorage;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -50,11 +51,11 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import java.util.Locale;
 
 /**
- * All 4 Earth: Chemistry v0.9.0 laboratory stations:
- * - True 3D sculpted non-occluding models with HORIZONTAL_FACING and accurate VoxelShapes
- * - Honest heat detection (checks LIT state & forge_hearth heat_level)
- * - Honest electrical power probing (never drains EOU while idle)
- * - Litmus Strip live assay supported on all 4 chemistry stations
+ * All 4 Earth: Chemistry v0.9.5 laboratory stations:
+ * - Honest heat detection (strict LIT & forge_hearth heat_level verification)
+ * - Honest electrical power (NO redstone-torch free-power exploit; real EnergyStorage / generator only, zero idle drain)
+ * - Physical in-world Leaching Vat acid pouring & ore/catalyst loading
+ * - Litmus Strip color-coded pH particle indicator + live reaction titration calibration
  */
 public final class ChemistryBlocks {
     public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(EarthChemistry.MODID);
@@ -85,21 +86,14 @@ public final class ChemistryBlocks {
 
     private ChemistryBlocks() {}
 
-    /**
-     * Detects live thermal heat source temperature (in Celsius) directly below pos.
-     * Strictly verifies BlockStateProperties.LIT on campfires/furnaces and integer heat_level on forge_hearth
-     * so unlit blocks never grant free distillation heat.
-     */
     static double detectHeatBelow(Level level, BlockPos pos) {
         BlockState below = level.getBlockState(pos.below());
         String id = BuiltInRegistries.BLOCK.getKey(below.getBlock()).toString();
 
-        // Check LIT blockstate first on any lit-capable heat source (campfire, soul campfire, furnace, blast furnace, smoker)
         if (below.hasProperty(BlockStateProperties.LIT) && !below.getValue(BlockStateProperties.LIT)) {
             return 25.0;
         }
 
-        // Earth: Forging forge_hearth uses integer property heat_level (0=cold, 1=warm, 2=hot, 3=white-hot)
         if (id.contains("forge_hearth")) {
             for (Property<?> prop : below.getProperties()) {
                 if ("heat_level".equals(prop.getName()) && prop instanceof IntegerProperty intProp) {
@@ -125,19 +119,15 @@ public final class ChemistryBlocks {
         return 25.0;
     }
 
-    /**
-     * Non-consuming probe overload retained for backward compatibility.
-     */
     static boolean hasAdjacentElectricPower(Level level, BlockPos pos) {
         return hasAdjacentElectricPower(level, pos, false);
     }
 
     /**
-     * Checks whether adjacent electrical power is available; ONLY extracts EOU when consume == true
-     * (i.e. when the electrolysis reaction is actively running).
+     * Checks for genuine adjacent electrical power (EnergyStorage EOU grid or generator/capacitor block).
+     * Never accepts bare Vanilla redstone torches/levers, and ONLY extracts EOU when consume == true.
      */
     static boolean hasAdjacentElectricPower(Level level, BlockPos pos, boolean consume) {
-        if (level.hasNeighborSignal(pos)) return true;
         for (Direction dir : Direction.values()) {
             BlockPos adjPos = pos.relative(dir);
             BlockEntity adjBe = level.getBlockEntity(adjPos);
@@ -157,33 +147,39 @@ public final class ChemistryBlocks {
         return false;
     }
 
-    private static boolean tryLitmusInspect(ItemStack stack, Level level, BlockPos pos, Player player) {
+    private static boolean tryLitmusCalibrate(ItemStack stack, Level level, BlockPos pos, Player player) {
         if (!stack.is(ChemistryItems.LITMUS_STRIP.get())) return false;
-        if (!level.isClientSide() && level.getBlockEntity(pos) instanceof ChemistryMachineBlockEntity be) {
+        if (!level.isClientSide() && level instanceof ServerLevel sl && sl.getBlockEntity(pos) instanceof ChemistryMachineBlockEntity be) {
             double ph = be.livePhTenths() / 10.0;
             var cls = ChemistryMath.classifyPh(ph);
+            DustParticleOptions dust = new DustParticleOptions(ChemistryItems.phIndicatorColor(cls), 1.2F);
+            sl.sendParticles(dust, pos.getX() + 0.5, pos.getY() + 1.1, pos.getZ() + 0.5, 16, 0.3, 0.2, 0.3, 0.02);
+            boolean calibrated = be.calibrateWithLitmus();
+            if (calibrated) {
+                sl.sendParticles(ParticleTypes.HAPPY_VILLAGER, pos.getX() + 0.5, pos.getY() + 1.15, pos.getZ() + 0.5, 8, 0.25, 0.2, 0.25, 0.02);
+                sl.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 0.8f, 1.4f);
+            } else {
+                sl.playSound(null, pos, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.5f, 1.25f);
+            }
             int pct = (be.progress() * 100) / be.maxProgress();
             player.sendOverlayMessage(Component.translatable(
-                    "message.earth_chemistry.litmus_station",
+                    calibrated ? "message.earth_chemistry.litmus_calibrated" : "message.earth_chemistry.litmus_station",
                     Component.translatable(be.kind().titleKey()),
                     String.format(Locale.ROOT, "%.1f", ph),
                     ChemistryItems.localizedPhClass(cls),
                     pct));
-            level.playSound(null, pos, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6f, 1.3f);
         }
         return true;
     }
 
     private static boolean tryCatalystOverdrive(ItemStack stack, Level level, BlockPos pos, Player player) {
-        if (!stack.is(ChemistryItems.CATALYST_CRYSTAL.get())) return false;
+        if (!stack.is(ChemistryItems.CATALYST_CRYSTAL.get()) || !player.isShiftKeyDown()) return false;
         if (!(level.getBlockEntity(pos) instanceof ChemistryMachineBlockEntity be)) return false;
-        // Only trigger Overdrive when a reaction is actually running (otherwise open GUI so players can insert catalyst!)
         if (be.statusCode() != ChemistryBlockEntities.STATUS_RUNNING) return false;
         if (!level.isClientSide() && level instanceof ServerLevel sl && be.injectCatalystBoost()) {
             if (!player.getAbilities().instabuild) stack.shrink(1);
             sl.playSound(null, pos, SoundEvents.BREWING_STAND_BREW, SoundSource.BLOCKS, 0.85F, 1.45F);
             sl.sendParticles(ParticleTypes.WITCH, pos.getX() + 0.5D, pos.getY() + 1.05D, pos.getZ() + 0.5D, 16, 0.3D, 0.25D, 0.3D, 0.05D);
-            player.sendOverlayMessage(Component.translatable("message.earth_chemistry.catalyst_overdrive"));
         }
         return true;
     }
@@ -210,30 +206,11 @@ public final class ChemistryBlocks {
             this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));
         }
 
-        @Override
-        protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-            builder.add(FACING);
-        }
-
-        @Override
-        public BlockState getStateForPlacement(BlockPlaceContext ctx) {
-            return this.defaultBlockState().setValue(FACING, ctx.getHorizontalDirection().getOpposite());
-        }
-
-        @Override
-        protected BlockState rotate(BlockState state, Rotation rotation) {
-            return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
-        }
-
-        @Override
-        protected BlockState mirror(BlockState state, Mirror mirror) {
-            return state.rotate(mirror.getRotation(state.getValue(FACING)));
-        }
-
-        @Override
-        protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-            return SHAPE;
-        }
+        @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) { builder.add(FACING); }
+        @Override public BlockState getStateForPlacement(BlockPlaceContext ctx) { return this.defaultBlockState().setValue(FACING, ctx.getHorizontalDirection().getOpposite()); }
+        @Override protected BlockState rotate(BlockState state, Rotation rotation) { return state.setValue(FACING, rotation.rotate(state.getValue(FACING))); }
+        @Override protected BlockState mirror(BlockState state, Mirror mirror) { return state.rotate(mirror.getRotation(state.getValue(FACING))); }
+        @Override protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) { return SHAPE; }
 
         @Override
         public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
@@ -257,7 +234,7 @@ public final class ChemistryBlocks {
         @Override
         protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
-            if (tryLitmusInspect(stack, level, pos, player)) return InteractionResult.SUCCESS;
+            if (tryLitmusCalibrate(stack, level, pos, player)) return InteractionResult.SUCCESS;
             if (tryCatalystOverdrive(stack, level, pos, player)) return InteractionResult.SUCCESS;
             return openMachineMenu(level, pos, player);
         }
@@ -268,13 +245,8 @@ public final class ChemistryBlocks {
             super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
         }
 
-        @Override
-        protected boolean hasAnalogOutputSignal(BlockState state) {
-            return true;
-        }
-
-        @Override
-        protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
+        @Override protected boolean hasAnalogOutputSignal(BlockState state) { return true; }
+        @Override protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
             return AbstractContainerMenu.getRedstoneSignalFromBlockEntity(level.getBlockEntity(pos));
         }
     }
@@ -289,30 +261,11 @@ public final class ChemistryBlocks {
             this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(ACTIVE, false));
         }
 
-        @Override
-        protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-            builder.add(FACING, ACTIVE);
-        }
-
-        @Override
-        public BlockState getStateForPlacement(BlockPlaceContext ctx) {
-            return this.defaultBlockState().setValue(FACING, ctx.getHorizontalDirection().getOpposite()).setValue(ACTIVE, false);
-        }
-
-        @Override
-        protected BlockState rotate(BlockState state, Rotation rotation) {
-            return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
-        }
-
-        @Override
-        protected BlockState mirror(BlockState state, Mirror mirror) {
-            return state.rotate(mirror.getRotation(state.getValue(FACING)));
-        }
-
-        @Override
-        protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-            return SHAPE;
-        }
+        @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) { builder.add(FACING, ACTIVE); }
+        @Override public BlockState getStateForPlacement(BlockPlaceContext ctx) { return this.defaultBlockState().setValue(FACING, ctx.getHorizontalDirection().getOpposite()).setValue(ACTIVE, false); }
+        @Override protected BlockState rotate(BlockState state, Rotation rotation) { return state.setValue(FACING, rotation.rotate(state.getValue(FACING))); }
+        @Override protected BlockState mirror(BlockState state, Mirror mirror) { return state.rotate(mirror.getRotation(state.getValue(FACING))); }
+        @Override protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) { return SHAPE; }
 
         @Override
         public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
@@ -350,7 +303,7 @@ public final class ChemistryBlocks {
         @Override
         protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
-            if (tryLitmusInspect(stack, level, pos, player)) return InteractionResult.SUCCESS;
+            if (tryLitmusCalibrate(stack, level, pos, player)) return InteractionResult.SUCCESS;
             if (tryCatalystOverdrive(stack, level, pos, player)) return InteractionResult.SUCCESS;
             return openMachineMenu(level, pos, player);
         }
@@ -361,13 +314,8 @@ public final class ChemistryBlocks {
             super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
         }
 
-        @Override
-        protected boolean hasAnalogOutputSignal(BlockState state) {
-            return true;
-        }
-
-        @Override
-        protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
+        @Override protected boolean hasAnalogOutputSignal(BlockState state) { return true; }
+        @Override protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
             return AbstractContainerMenu.getRedstoneSignalFromBlockEntity(level.getBlockEntity(pos));
         }
     }
@@ -381,30 +329,11 @@ public final class ChemistryBlocks {
             this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));
         }
 
-        @Override
-        protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-            builder.add(FACING);
-        }
-
-        @Override
-        public BlockState getStateForPlacement(BlockPlaceContext ctx) {
-            return this.defaultBlockState().setValue(FACING, ctx.getHorizontalDirection().getOpposite());
-        }
-
-        @Override
-        protected BlockState rotate(BlockState state, Rotation rotation) {
-            return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
-        }
-
-        @Override
-        protected BlockState mirror(BlockState state, Mirror mirror) {
-            return state.rotate(mirror.getRotation(state.getValue(FACING)));
-        }
-
-        @Override
-        protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-            return SHAPE;
-        }
+        @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) { builder.add(FACING); }
+        @Override public BlockState getStateForPlacement(BlockPlaceContext ctx) { return this.defaultBlockState().setValue(FACING, ctx.getHorizontalDirection().getOpposite()); }
+        @Override protected BlockState rotate(BlockState state, Rotation rotation) { return state.setValue(FACING, rotation.rotate(state.getValue(FACING))); }
+        @Override protected BlockState mirror(BlockState state, Mirror mirror) { return state.rotate(mirror.getRotation(state.getValue(FACING))); }
+        @Override protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) { return SHAPE; }
 
         @Override
         public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
@@ -439,7 +368,7 @@ public final class ChemistryBlocks {
         @Override
         protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
-            if (tryLitmusInspect(stack, level, pos, player)) return InteractionResult.SUCCESS;
+            if (tryLitmusCalibrate(stack, level, pos, player)) return InteractionResult.SUCCESS;
             if (tryCatalystOverdrive(stack, level, pos, player)) return InteractionResult.SUCCESS;
             return openMachineMenu(level, pos, player);
         }
@@ -450,13 +379,8 @@ public final class ChemistryBlocks {
             super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
         }
 
-        @Override
-        protected boolean hasAnalogOutputSignal(BlockState state) {
-            return true;
-        }
-
-        @Override
-        protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
+        @Override protected boolean hasAnalogOutputSignal(BlockState state) { return true; }
+        @Override protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
             return AbstractContainerMenu.getRedstoneSignalFromBlockEntity(level.getBlockEntity(pos));
         }
     }
@@ -471,30 +395,11 @@ public final class ChemistryBlocks {
             this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(FILLED, false));
         }
 
-        @Override
-        protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-            builder.add(FACING, FILLED);
-        }
-
-        @Override
-        public BlockState getStateForPlacement(BlockPlaceContext ctx) {
-            return this.defaultBlockState().setValue(FACING, ctx.getHorizontalDirection().getOpposite()).setValue(FILLED, false);
-        }
-
-        @Override
-        protected BlockState rotate(BlockState state, Rotation rotation) {
-            return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
-        }
-
-        @Override
-        protected BlockState mirror(BlockState state, Mirror mirror) {
-            return state.rotate(mirror.getRotation(state.getValue(FACING)));
-        }
-
-        @Override
-        protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-            return SHAPE;
-        }
+        @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) { builder.add(FACING, FILLED); }
+        @Override public BlockState getStateForPlacement(BlockPlaceContext ctx) { return this.defaultBlockState().setValue(FACING, ctx.getHorizontalDirection().getOpposite()).setValue(FILLED, false); }
+        @Override protected BlockState rotate(BlockState state, Rotation rotation) { return state.setValue(FACING, rotation.rotate(state.getValue(FACING))); }
+        @Override protected BlockState mirror(BlockState state, Mirror mirror) { return state.rotate(mirror.getRotation(state.getValue(FACING))); }
+        @Override protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) { return SHAPE; }
 
         @Override
         public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
@@ -541,8 +446,35 @@ public final class ChemistryBlocks {
         @Override
         protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
-            if (tryLitmusInspect(stack, level, pos, player)) return InteractionResult.SUCCESS;
+            if (tryLitmusCalibrate(stack, level, pos, player)) return InteractionResult.SUCCESS;
             if (tryCatalystOverdrive(stack, level, pos, player)) return InteractionResult.SUCCESS;
+
+            // Physical in-world vat pouring & loading (not sneaking): pour Acid Flask, drop Raw Ore, or load Catalyst Crystal directly!
+            if (!player.isShiftKeyDown() && level.getBlockEntity(pos) instanceof ChemistryMachineBlockEntity be) {
+                if (stack.is(ChemistryItems.ACID_FLASK.get()) && be.canDirectInsert(ChemistryBlockEntities.SLOT_REAGENT, stack)) {
+                    if (level instanceof ServerLevel sl && be.tryDirectInsert(ChemistryBlockEntities.SLOT_REAGENT, stack, player)) {
+                        sl.playSound(null, pos, SoundEvents.BOTTLE_EMPTY, SoundSource.BLOCKS, 0.85F, 0.95F);
+                        sl.sendParticles(ParticleTypes.ITEM_SLIME, pos.getX() + 0.5, pos.getY() + 0.85, pos.getZ() + 0.5, 14, 0.25, 0.12, 0.25, 0.04);
+                    }
+                    return InteractionResult.SUCCESS;
+                }
+                if (stack.is(ChemistryItems.CATALYST_CRYSTAL.get()) && be.canDirectInsert(ChemistryBlockEntities.SLOT_CATALYST, stack)) {
+                    if (level instanceof ServerLevel sl && be.tryDirectInsert(ChemistryBlockEntities.SLOT_CATALYST, stack, player)) {
+                        sl.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_PLACE, SoundSource.BLOCKS, 0.8F, 1.3F);
+                        sl.sendParticles(ParticleTypes.WITCH, pos.getX() + 0.5, pos.getY() + 0.9, pos.getZ() + 0.5, 10, 0.22, 0.12, 0.22, 0.03);
+                    }
+                    return InteractionResult.SUCCESS;
+                }
+                if (be.hasAcidInside()
+                        && ChemistryRecipeCatalog.acceptsSlot(ChemistryRecipeCatalog.MachineKind.LEACHING_VAT, ChemistryBlockEntities.SLOT_PRIMARY, ChemistryBlockEntities.idOf(stack))
+                        && be.canDirectInsert(ChemistryBlockEntities.SLOT_PRIMARY, stack)) {
+                    if (level instanceof ServerLevel sl && be.tryDirectInsert(ChemistryBlockEntities.SLOT_PRIMARY, stack, player)) {
+                        sl.playSound(null, pos, SoundEvents.GENERIC_SPLASH, SoundSource.BLOCKS, 0.65F, 1.15F);
+                        sl.sendParticles(ParticleTypes.SPLASH, pos.getX() + 0.5, pos.getY() + 0.85, pos.getZ() + 0.5, 10, 0.22, 0.1, 0.22, 0.04);
+                    }
+                    return InteractionResult.SUCCESS;
+                }
+            }
             return openMachineMenu(level, pos, player);
         }
 
@@ -552,13 +484,8 @@ public final class ChemistryBlocks {
             super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
         }
 
-        @Override
-        protected boolean hasAnalogOutputSignal(BlockState state) {
-            return true;
-        }
-
-        @Override
-        protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
+        @Override protected boolean hasAnalogOutputSignal(BlockState state) { return true; }
+        @Override protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
             return AbstractContainerMenu.getRedstoneSignalFromBlockEntity(level.getBlockEntity(pos));
         }
     }

@@ -25,16 +25,17 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Vanilla+ 176x166 Chemistry workstation screen (v0.9.0):
- * - Live progress arrow, heat/power/catalyst meter, and dynamic pH badge
- * - Interactive Manual Assist button (Stir / Vent / Pulse / Agitate) for active hands-on reactions
- * - Toggleable [?] Recipe & Process Guide panel pulled live from ChemistryRecipeCatalog
- * - Unused-slot dimming + contextual empty-slot hover tooltips for every slot
+ * Vanilla+ 176x166 Chemistry workstation screen (v0.9.5):
+ * - Visual 16x16 Icon Recipe Book ([?] button) with pagination & hoverable Minecraft item tooltips (zero truncated text!)
+ * - Station-specific interactive assist button ([Stir] / [Vent] pressure-relief valve / [Pulse] / [Swirl])
+ * - Live pH badge, Distillation Vapor Pressure sweet-spot indicator, unused-slot tinting & empty-slot hover tooltips
  */
 @IPNPlayerSideOnly
 public final class ChemistryMachineScreen extends AbstractContainerScreen<ChemistryMachineMenu> {
     private static final Identifier GUI_TEX = EarthChemistry.id("textures/gui/chemistry_machine_gui.png");
     private static final int ATLAS_SIZE = 256;
+    private static final int RECIPES_PER_PAGE = 5;
+    private static final int GUIDE_W = 146;
 
     private static final int INK_TITLE = 0xFF28343C;
     private static final int INK_OK = 0xFF1F6E4A;
@@ -45,7 +46,13 @@ public final class ChemistryMachineScreen extends AbstractContainerScreen<Chemis
 
     private Button assistButton;
     private Button guideButton;
+    private Button prevPageButton;
+    private Button nextPageButton;
     private boolean showRecipeGuide = false;
+    private int guidePage = 0;
+
+    private ItemStack hoveredGuideStack = ItemStack.EMPTY;
+    private ChemistryRecipe hoveredGuideRecipe = null;
 
     public ChemistryMachineScreen(ChemistryMachineMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, 176, 166);
@@ -55,20 +62,58 @@ public final class ChemistryMachineScreen extends AbstractContainerScreen<Chemis
         this.inventoryLabelY = 73;
     }
 
+    private int guidePanelX() {
+        int px = this.leftPos + this.imageWidth + 4;
+        if (px + GUIDE_W > this.width - 4) {
+            px = Math.max(4, this.leftPos - GUIDE_W - 4);
+        }
+        return px;
+    }
+
+    private int totalGuidePages() {
+        int count = ChemistryRecipeCatalog.recipesFor(this.menu.kind()).size();
+        return Math.max(1, (count + RECIPES_PER_PAGE - 1) / RECIPES_PER_PAGE);
+    }
+
     @Override
     protected void init() {
         super.init();
         String assistKey = "screen.earth_chemistry.assist." + this.menu.kind().name().toLowerCase(Locale.ROOT);
+        String assistTipKey = this.menu.kind() == MachineKind.DISTILLATION_COLUMN
+                ? "screen.earth_chemistry.assist.tooltip_vent"
+                : "screen.earth_chemistry.assist.tooltip";
         this.assistButton = this.addRenderableWidget(
                 Button.builder(Component.translatable(assistKey), btn -> sendMenuButton(ChemistryMachineMenu.BTN_STIR_ASSIST))
                         .bounds(this.leftPos + 7, this.topPos + 50, 29, 16)
-                        .tooltip(Tooltip.create(Component.translatable("screen.earth_chemistry.assist.tooltip")))
+                        .tooltip(Tooltip.create(Component.translatable(assistTipKey)))
                         .build()
         );
         this.guideButton = this.addRenderableWidget(
-                Button.builder(Component.literal("?"), btn -> this.showRecipeGuide = !this.showRecipeGuide)
+                Button.builder(Component.literal("?"), btn -> {
+                            this.showRecipeGuide = !this.showRecipeGuide;
+                            this.guidePage = 0;
+                            updateButtonStates();
+                        })
                         .bounds(this.leftPos + 154, this.topPos + 4, 15, 13)
                         .tooltip(Tooltip.create(Component.translatable("screen.earth_chemistry.guide.tooltip")))
+                        .build()
+        );
+        int px = guidePanelX();
+        int py = this.topPos + this.imageHeight - 16;
+        this.prevPageButton = this.addRenderableWidget(
+                Button.builder(Component.literal("<"), btn -> {
+                            this.guidePage = Math.max(0, this.guidePage - 1);
+                            updateButtonStates();
+                        })
+                        .bounds(px + 6, py, 16, 12)
+                        .build()
+        );
+        this.nextPageButton = this.addRenderableWidget(
+                Button.builder(Component.literal(">"), btn -> {
+                            this.guidePage = Math.min(totalGuidePages() - 1, this.guidePage + 1);
+                            updateButtonStates();
+                        })
+                        .bounds(px + GUIDE_W - 22, py, 16, 12)
                         .build()
         );
         updateButtonStates();
@@ -82,7 +127,19 @@ public final class ChemistryMachineScreen extends AbstractContainerScreen<Chemis
 
     private void updateButtonStates() {
         if (this.assistButton != null) {
-            this.assistButton.active = this.menu.statusCode() == ChemistryBlockEntities.STATUS_RUNNING;
+            boolean running = this.menu.statusCode() == ChemistryBlockEntities.STATUS_RUNNING;
+            boolean canVent = this.menu.kind() == MachineKind.DISTILLATION_COLUMN && this.menu.vaporPressure() >= 65;
+            this.assistButton.active = running || canVent;
+        }
+        int pages = totalGuidePages();
+        boolean showPager = this.showRecipeGuide && pages > 1;
+        if (this.prevPageButton != null) {
+            this.prevPageButton.visible = showPager;
+            this.prevPageButton.active = this.guidePage > 0;
+        }
+        if (this.nextPageButton != null) {
+            this.nextPageButton.visible = showPager;
+            this.nextPageButton.active = this.guidePage < pages - 1;
         }
     }
 
@@ -124,10 +181,26 @@ public final class ChemistryMachineScreen extends AbstractContainerScreen<Chemis
             g.blit(RenderPipelines.GUI_TEXTURED, GUI_TEX, x + 78, y + 27, 176.0F, 0.0F, arrowW, 16, ATLAS_SIZE, ATLAS_SIZE);
         }
 
-        // 4. Environment / power / catalyst meter bar at (76, 52) -> sprite (176, 20, 80, 8)
-        int meterFill = computeMeterWidth();
-        if (meterFill > 0) {
-            g.blit(RenderPipelines.GUI_TEXTURED, GUI_TEX, x + 76, y + 52, 176.0F, 20.0F, meterFill, 8, ATLAS_SIZE, ATLAS_SIZE);
+        // 4. Environment / power / catalyst / vapor pressure meter bar at (76, 52) -> 80x8
+        if (this.menu.kind() == MachineKind.DISTILLATION_COLUMN) {
+            // Render heat fill on upper half + live Vapor Pressure bar w/ green sweet-spot (45-80) on lower half
+            int heatW = computeMeterWidth();
+            if (heatW > 0) {
+                g.blit(RenderPipelines.GUI_TEXTURED, GUI_TEX, x + 76, y + 52, 176.0F, 20.0F, heatW, 4, ATLAS_SIZE, ATLAS_SIZE);
+            }
+            // Sweet-spot bracket markers (45%..80% of 80px = 36..64)
+            g.fill(x + 76 + 36, y + 56, x + 76 + 64, y + 60, 0x6622C55E);
+            int p = this.menu.vaporPressure();
+            int pW = Math.max(0, Math.min(80, (80 * p) / 100));
+            int pCol = p >= 92 ? 0xFFE53935 : (p >= 45 && p <= 80 ? 0xFF22C55E : 0xFF38BDF8);
+            if (pW > 0) {
+                g.fill(x + 76, y + 57, x + 76 + pW, y + 60, pCol);
+            }
+        } else {
+            int meterFill = computeMeterWidth();
+            if (meterFill > 0) {
+                g.blit(RenderPipelines.GUI_TEXTURED, GUI_TEX, x + 76, y + 52, 176.0F, 20.0F, meterFill, 8, ATLAS_SIZE, ATLAS_SIZE);
+            }
         }
     }
 
@@ -160,10 +233,10 @@ public final class ChemistryMachineScreen extends AbstractContainerScreen<Chemis
 
         g.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, INK_TITLE, false);
 
-        // Concise live machine status text aligned right above inventory
         Component status = statusComponent();
         int color = switch (this.menu.statusCode()) {
-            case ChemistryBlockEntities.STATUS_RUNNING -> INK_OK;
+            case ChemistryBlockEntities.STATUS_RUNNING ->
+                    (this.menu.kind() == MachineKind.DISTILLATION_COLUMN && this.menu.vaporPressure() >= 92) ? INK_WARN : INK_OK;
             case ChemistryBlockEntities.STATUS_NEED_HEAT,
                  ChemistryBlockEntities.STATUS_NEED_POWER,
                  ChemistryBlockEntities.STATUS_OUTPUT_FULL -> INK_WARN;
@@ -178,74 +251,116 @@ public final class ChemistryMachineScreen extends AbstractContainerScreen<Chemis
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+        this.hoveredGuideStack = ItemStack.EMPTY;
+        this.hoveredGuideRecipe = null;
         super.extractRenderState(g, mouseX, mouseY, delta);
         if (this.showRecipeGuide) {
-            drawRecipeGuidePanel(g);
+            drawVisualRecipeBook(g, mouseX, mouseY);
         }
         drawTooltips(g, mouseX, mouseY);
     }
 
-    private void drawRecipeGuidePanel(GuiGraphicsExtractor g) {
+    private void drawVisualRecipeBook(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         List<ChemistryRecipe> recipes = ChemistryRecipeCatalog.recipesFor(this.menu.kind());
-        int panelW = 158;
-        int lineH = 11;
-        int panelH = Math.min(this.imageHeight, 34 + recipes.size() * lineH + 6);
-        int px = this.leftPos + this.imageWidth + 4;
-        if (px + panelW > this.width - 4) {
-            px = Math.max(4, this.leftPos - panelW - 4);
-        }
+        int px = guidePanelX();
         int py = this.topPos;
+        int panelH = this.imageHeight;
 
-        // Clean high-contrast dark slate reference card
-        g.fill(px - 1, py - 1, px + panelW + 1, py + panelH + 1, 0xFF5D7482);
-        g.fill(px, py, px + panelW, py + panelH, 0xEE182026);
+        // Clean high-contrast dark slate card
+        g.fill(px - 1, py - 1, px + GUIDE_W + 1, py + panelH + 1, 0xFF5D7482);
+        g.fill(px, py, px + GUIDE_W, py + panelH, 0xF0171F26);
 
         String header = Component.translatable("screen.earth_chemistry.guide.header").getString();
-        g.text(this.font, header, px + 5, py + 5, 0xFF7AD7F0, false);
+        g.text(this.font, header, px + 6, py + 5, 0xFF7AD7F0, false);
 
         String ruleKey = "screen.earth_chemistry.guide.rule." + this.menu.kind().name().toLowerCase(Locale.ROOT);
         String rule = Component.translatable(ruleKey).getString();
-        if (this.font.width(rule) > panelW - 10) {
-            rule = this.font.plainSubstrByWidth(rule, panelW - 14) + "...";
+        if (this.font.width(rule) > GUIDE_W - 12) {
+            rule = this.font.plainSubstrByWidth(rule, GUIDE_W - 16) + "...";
         }
-        g.text(this.font, rule, px + 5, py + 16, 0xFFF4D58D, false);
+        g.text(this.font, rule, px + 6, py + 16, 0xFFF4D58D, false);
+        g.fill(px + 5, py + 27, px + GUIDE_W - 5, py + 28, 0xFF394B56);
 
-        g.fill(px + 4, py + 27, px + panelW - 4, py + 28, 0xFF394B56);
+        int pages = totalGuidePages();
+        int start = this.guidePage * RECIPES_PER_PAGE;
+        int end = Math.min(recipes.size(), start + RECIPES_PER_PAGE);
 
-        int ry = py + 31;
-        int maxRows = (panelH - 34) / lineH;
-        for (int i = 0; i < Math.min(recipes.size(), maxRows); i++) {
+        int rowY = py + 32;
+        int rowH = 22;
+        for (int i = start; i < end; i++) {
             ChemistryRecipe r = recipes.get(i);
-            String line = formatRecipeLine(r);
-            if (this.font.width(line) > panelW - 10) {
-                line = this.font.plainSubstrByWidth(line, panelW - 14) + "...";
+            boolean rowHover = mouseX >= px + 4 && mouseX <= px + GUIDE_W - 4 && mouseY >= rowY && mouseY < rowY + 20;
+            g.fill(px + 4, rowY, px + GUIDE_W - 4, rowY + 20, rowHover ? 0xAA293A47 : 0x881F2B34);
+            if (rowHover) {
+                this.hoveredGuideRecipe = r;
             }
-            g.text(this.font, line, px + 5, ry, 0xFFE6EEF2, false);
-            ry += lineH;
+
+            // Input 0 icon
+            ItemStack in0 = ChemistryBlockEntities.stackForId(r.primaryId(), 1);
+            drawGuideIcon(g, in0, px + 7, rowY + 2, mouseX, mouseY);
+
+            // Optional Input 1 icon (or '+' badge)
+            if (r.requiresReagent()) {
+                g.text(this.font, "+", px + 26, rowY + 6, 0xFFD8C98A, false);
+                ItemStack in1 = ChemistryBlockEntities.stackForId(r.reagentId(), 1);
+                drawGuideIcon(g, in1, px + 34, rowY + 2, mouseX, mouseY);
+            } else if (this.menu.kind() == MachineKind.ELECTROLYSIS_CELL) {
+                g.text(this.font, "⚡", px + 30, rowY + 6, 0xFF67E8F9, false);
+            } else if (this.menu.kind() == MachineKind.DISTILLATION_COLUMN) {
+                g.text(this.font, "♨", px + 30, rowY + 6, 0xFFF59E0B, false);
+            }
+
+            // Arrow
+            g.text(this.font, "→", px + 56, rowY + 6, 0xFF9FB8C8, false);
+
+            // Output 0 icon (with stack count!)
+            ItemStack out0 = ChemistryBlockEntities.stackForId(r.out0Id(), r.out0Count());
+            drawGuideIcon(g, out0, px + 68, rowY + 2, mouseX, mouseY);
+
+            // Optional Output 1 icon
+            if (r.hasSecondaryOutput()) {
+                ItemStack out1 = ChemistryBlockEntities.stackForId(r.out1Id(), r.out1Count());
+                drawGuideIcon(g, out1, px + 88, rowY + 2, mouseX, mouseY);
+            }
+
+            // Compact time / catalyst badge on right
+            String badge = r.supportsCatalystBoost() ? "3×★" : String.format(Locale.ROOT, "%.0fs", r.processTicks() / 20.0);
+            int badgeCol = r.supportsCatalystBoost() ? 0xFFD8A0FF : 0xFF8CA5B5;
+            g.text(this.font, badge, px + GUIDE_W - 7 - this.font.width(badge), rowY + 6, badgeCol, false);
+
+            rowY += rowH;
+        }
+
+        // Page indicator at bottom
+        if (pages > 1) {
+            String pageStr = (this.guidePage + 1) + " / " + pages;
+            g.text(this.font, pageStr, px + (GUIDE_W - this.font.width(pageStr)) / 2, py + panelH - 14, 0xFFC5D6E0, false);
         }
     }
 
-    private static String formatRecipeLine(ChemistryRecipe r) {
-        String p = shortItemName(r.primaryId());
-        String in = r.requiresReagent() ? (p + " + " + shortItemName(r.reagentId())) : p;
-        String out = shortItemName(r.out0Id()) + (r.out0Count() > 1 ? ("x" + r.out0Count()) : "");
-        if (r.hasSecondaryOutput()) {
-            out += "+" + shortItemName(r.out1Id());
-        }
-        return in + " -> " + out;
-    }
-
-    private static String shortItemName(String itemId) {
-        ItemStack stack = ChemistryBlockEntities.stackForId(itemId, 1);
+    private void drawGuideIcon(GuiGraphicsExtractor g, ItemStack stack, int ix, int iy, int mouseX, int mouseY) {
+        g.fill(ix - 1, iy - 1, ix + 17, iy + 17, 0xFF0E1419);
         if (!stack.isEmpty()) {
-            return stack.getHoverName().getString();
+            g.item(stack, ix, iy);
+            g.itemDecorations(this.font, stack, ix, iy);
+            if (mouseX >= ix && mouseX < ix + 16 && mouseY >= iy && mouseY < iy + 16) {
+                this.hoveredGuideStack = stack;
+            }
         }
-        int idx = itemId.indexOf(':');
-        return idx >= 0 ? itemId.substring(idx + 1) : itemId;
     }
 
     private Component statusComponent() {
         int pct = (this.menu.progress() * 100) / this.menu.maxProgress();
+        if (this.menu.statusCode() == ChemistryBlockEntities.STATUS_RUNNING
+                && this.menu.kind() == MachineKind.DISTILLATION_COLUMN) {
+            int p = this.menu.vaporPressure();
+            if (p >= 92) {
+                return Component.translatable("screen.earth_chemistry.status.overpressure", p);
+            }
+            if (p >= 45 && p <= 80) {
+                return Component.translatable("screen.earth_chemistry.status.sweetspot", pct);
+            }
+        }
         return switch (this.menu.statusCode()) {
             case ChemistryBlockEntities.STATUS_RUNNING ->
                     Component.translatable("screen.earth_chemistry.status.running", pct);
@@ -262,7 +377,21 @@ public final class ChemistryMachineScreen extends AbstractContainerScreen<Chemis
     }
 
     private void drawTooltips(GuiGraphicsExtractor g, int mouseX, int mouseY) {
-        // Live pH badge hover tooltip
+        // 1. Visual Recipe Book item hover tooltip (native Minecraft item name + tooltip!)
+        if (this.showRecipeGuide && !this.hoveredGuideStack.isEmpty()) {
+            g.setTooltipForNextFrame(this.font, this.hoveredGuideStack, mouseX, mouseY);
+            return;
+        }
+        if (this.showRecipeGuide && this.hoveredGuideRecipe != null) {
+            g.setComponentTooltipForNextFrame(this.font, List.of(
+                    Component.translatable(this.hoveredGuideRecipe.noteKey()).withStyle(ChatFormatting.AQUA),
+                    Component.translatable("screen.earth_chemistry.guide.time",
+                            String.format(Locale.ROOT, "%.1f", this.hoveredGuideRecipe.processTicks() / 20.0)).withStyle(ChatFormatting.GRAY)
+            ), mouseX, mouseY);
+            return;
+        }
+
+        // 2. Live pH badge hover tooltip
         if (this.isHovering(112, 4, 40, 12, mouseX, mouseY)) {
             double ph = this.menu.livePhTenths() / 10.0;
             var cls = ChemistryMath.classifyPh(ph);
@@ -275,7 +404,7 @@ public final class ChemistryMachineScreen extends AbstractContainerScreen<Chemis
             return;
         }
 
-        // Contextual empty-slot tooltips (never override real item tooltips!)
+        // 3. Contextual empty-slot tooltips
         String kindSlug = this.menu.kind().name().toLowerCase(Locale.ROOT);
         if (!this.menu.getSlot(ChemistryBlockEntities.SLOT_PRIMARY).hasItem() && this.isHovering(26, 26, 16, 16, mouseX, mouseY)) {
             g.setComponentTooltipForNextFrame(this.font, List.of(
@@ -309,13 +438,17 @@ public final class ChemistryMachineScreen extends AbstractContainerScreen<Chemis
             return;
         }
 
+        // 4. Environment / Vapor Pressure / Power / Catalyst meter tooltip
         if (this.isHovering(75, 51, 82, 10, mouseX, mouseY)) {
             List<Component> lines = new ArrayList<>();
             switch (this.menu.kind()) {
                 case DISTILLATION_COLUMN -> {
                     lines.add(Component.translatable("screen.earth_chemistry.meter.heat", this.menu.envValue())
                             .withStyle(this.menu.envValue() >= 100 ? ChatFormatting.GOLD : ChatFormatting.RED));
-                    lines.add(Component.translatable("screen.earth_chemistry.meter.heat_hint").withStyle(ChatFormatting.GRAY));
+                    int p = this.menu.vaporPressure();
+                    ChatFormatting pCol = p >= 92 ? ChatFormatting.RED : (p >= 45 && p <= 80 ? ChatFormatting.GREEN : ChatFormatting.AQUA);
+                    lines.add(Component.translatable("screen.earth_chemistry.meter.pressure", p).withStyle(pCol));
+                    lines.add(Component.translatable("screen.earth_chemistry.meter.pressure_hint").withStyle(ChatFormatting.GRAY));
                 }
                 case ELECTROLYSIS_CELL -> {
                     int mode = this.menu.auxFlag();

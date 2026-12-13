@@ -152,8 +152,8 @@ class ChemistryStage10ComplianceTest {
         assertNoDuplicateDisplayNames(enUs, "en_us.json");
 
         // 6. Version sync check
-        assertEquals("0.9.0", EarthChemistry.VERSION);
-        assertTrue(Files.readString(RES.resolve("META-INF/neoforge.mods.toml")).contains("version = \"0.9.0\""));
+        assertEquals("0.9.5", EarthChemistry.VERSION);
+        assertTrue(Files.readString(RES.resolve("META-INF/neoforge.mods.toml")).contains("version = \"0.9.5\""));
     }
 
     private static void assertNoDuplicateDisplayNames(String langJson, String filename) {
@@ -240,7 +240,8 @@ class ChemistryStage10ComplianceTest {
 
         // 6. GUI recipe guide, manual assist button, and empty-slot tooltips present
         String screenSrc = Files.readString(MAIN_JAVA.resolve("client/ChemistryMachineScreen.java"));
-        assertTrue(screenSrc.contains("drawRecipeGuidePanel"));
+        assertTrue(screenSrc.contains("drawVisualRecipeBook"));
+        assertTrue(screenSrc.contains("g.item("));
         assertTrue(screenSrc.contains("BTN_STIR_ASSIST"));
         assertTrue(screenSrc.contains("screen.earth_chemistry.slot.primary."));
 
@@ -263,5 +264,41 @@ class ChemistryStage10ComplianceTest {
         Set<String> keys = new HashSet<>();
         while (m.find()) keys.add(m.group(1));
         return keys;
+    }
+
+    @Test
+    void v095DesignFlowCompletenessGuards() throws Exception {
+        // 1. WorldlyContainer directional hopper automation restored
+        String beSrc = Files.readString(MAIN_JAVA.resolve("ChemistryBlockEntities.java"));
+        assertTrue(beSrc.contains("implements WorldlyContainer"), "Chemistry machines must implement WorldlyContainer");
+        assertTrue(beSrc.contains("getSlotsForFace"));
+        assertTrue(beSrc.contains("DATA_COUNT = 7"));
+        assertTrue(beSrc.contains("vaporPressure"));
+
+        // 2. Redstone-torch free infinite electrolysis power exploit eliminated
+        String blocksSrc = Files.readString(MAIN_JAVA.resolve("ChemistryBlocks.java"));
+        assertFalse(blocksSrc.contains("hasNeighborSignal"), "Bare redstone signal must NOT give free infinite electrolysis power");
+        assertTrue(blocksSrc.contains("tryDirectInsert"), "Leaching Vat must support physical in-world pouring/loading");
+        assertTrue(blocksSrc.contains("DustParticleOptions"), "Litmus Strip must emit color-coded pH indicator particles");
+
+        // 3. Real ThrownAcidFlask projectile entity + copper oxidation chemistry
+        String mainSrc = Files.readString(MAIN_JAVA.resolve("EarthChemistry.java"));
+        assertTrue(mainSrc.contains("THROWN_ACID_FLASK"));
+        String clientSrc = Files.readString(MAIN_JAVA.resolve("client/EarthChemistryClient.java"));
+        assertTrue(clientSrc.contains("ThrownItemRenderer"));
+        String projSrc = Files.readString(MAIN_JAVA.resolve("ThrownAcidFlask.java"));
+        assertTrue(projSrc.contains("WeatheringCopper"));
+
+        // 4. Day-1 Overworld starter acid (no Nether quartz gate!) + refined_flux real in-mod economy
+        assertTrue(ChemistryRecipeCatalog.findMatch(MachineKind.LAB_BENCH, "minecraft:coal", "minecraft:water_bucket").isPresent());
+        long fluxConsumers = ChemistryRecipeCatalog.all().stream()
+                .filter(r -> "earth_chemistry:refined_flux".equals(r.primaryId()) || "earth_chemistry:refined_flux".equals(r.reagentId()))
+                .count();
+        assertTrue(fluxConsumers >= 3, "refined_flux must have >= 3 real consumption recipes inside earth_chemistry");
+
+        // 5. Advancement progression order fixed (master_chemist requires thermite_charge, not starter acid_flask)
+        String masterAdv = Files.readString(RES.resolve("data/earth_chemistry/advancement/chemistry/master_chemist.json"));
+        assertTrue(masterAdv.contains("earth_chemistry:thermite_charge"));
+        assertFalse(masterAdv.contains("earth_chemistry:acid_flask"));
     }
 }

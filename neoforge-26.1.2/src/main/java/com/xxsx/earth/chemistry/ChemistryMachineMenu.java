@@ -115,6 +115,7 @@ public final class ChemistryMachineMenu extends AbstractContainerMenu {
     public int envValue() { return data.get(3); }
     public int auxFlag() { return data.get(4); }
     public int livePhTenths() { return data.get(5); }
+    public int vaporPressure() { return data.get(6); }
 
     @Override
     public boolean stillValid(Player player) {

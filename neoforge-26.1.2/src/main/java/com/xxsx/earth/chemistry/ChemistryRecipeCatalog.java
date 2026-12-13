@@ -8,8 +8,8 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Single source of truth for all Earth: Chemistry v0.9.0 machine recipes.
- * Pure Java (zero Minecraft runtime dependency) so runtime BlockEntities, GUI recipe guide,
+ * Single source of truth for all Earth: Chemistry v0.9.5 machine recipes.
+ * Pure Java (zero Minecraft runtime dependency) so runtime BlockEntities, GUI visual recipe book,
  * JEI categories, and JUnit 5 Stage 10 compliance tests all share the exact same catalog.
  */
 public final class ChemistryRecipeCatalog {
@@ -72,11 +72,16 @@ public final class ChemistryRecipeCatalog {
     }
 
     private static final List<ChemistryRecipe> RECIPES = List.of(
-            // === Lab Bench: benchtop synthesis, compounding & tactical chemicals ===
+            // === Lab Bench: Day-1 Overworld starter acid, flux economy, catalysts & tactical chemicals ===
+            new ChemistryRecipe(
+                    "lab_acid_coal_water", MachineKind.LAB_BENCH,
+                    "minecraft:coal", "minecraft:water_bucket", false, false,
+                    "earth_chemistry:acid_flask", 1, "minecraft:bucket", 1, 50,
+                    "earth_chemistry:chm_ph_titration", "jei.earth_chemistry.note.lab_acid_starter"),
             new ChemistryRecipe(
                     "lab_acid_quartz", MachineKind.LAB_BENCH,
                     "minecraft:charcoal", "minecraft:quartz", false, false,
-                    "earth_chemistry:acid_flask", 1, "", 0, 40,
+                    "earth_chemistry:acid_flask", 2, "", 0, 40,
                     "earth_chemistry:chm_ph_titration", "jei.earth_chemistry.note.lab_acid_quartz"),
             new ChemistryRecipe(
                     "lab_flux_bone", MachineKind.LAB_BENCH,
@@ -88,6 +93,11 @@ public final class ChemistryRecipeCatalog {
                     "earth_chemistry:alkali_salt", "minecraft:clay_ball", false, false,
                     "earth_chemistry:refined_flux", 2, "", 0, 50,
                     "earth_chemistry:chm_ph_titration", "jei.earth_chemistry.note.lab_flux"),
+            new ChemistryRecipe(
+                    "lab_catalyst_flux", MachineKind.LAB_BENCH,
+                    "earth_chemistry:acid_flask", "earth_chemistry:refined_flux", false, false,
+                    "earth_chemistry:catalyst_crystal", 2, "", 0, 50,
+                    "earth_chemistry:chm_resonant_catalysis", "jei.earth_chemistry.note.lab_catalyst_flux"),
             new ChemistryRecipe(
                     "lab_catalyst_copper", MachineKind.LAB_BENCH,
                     "earth_chemistry:acid_flask", "minecraft:copper_ingot", false, false,
@@ -114,6 +124,16 @@ public final class ChemistryRecipeCatalog {
                     "earth_chemistry:thermite_charge", 2, "", 0, 70,
                     "earth_chemistry:chm_hydrometallurgy", "jei.earth_chemistry.note.lab_thermite"),
             new ChemistryRecipe(
+                    "lab_thermite_flux", MachineKind.LAB_BENCH,
+                    "earth_chemistry:purified_metal_powder", "earth_chemistry:refined_flux", false, false,
+                    "earth_chemistry:thermite_charge", 2, "", 0, 60,
+                    "earth_chemistry:chm_hydrometallurgy", "jei.earth_chemistry.note.lab_thermite"),
+            new ChemistryRecipe(
+                    "lab_flux_glass", MachineKind.LAB_BENCH,
+                    "earth_chemistry:refined_flux", "minecraft:sand", false, false,
+                    "minecraft:glass", 4, "", 0, 45,
+                    "earth_chemistry:chm_ph_titration", "jei.earth_chemistry.note.lab_flux_glass"),
+            new ChemistryRecipe(
                     "lab_superphosphate", MachineKind.LAB_BENCH,
                     "earth_chemistry:acid_flask", "minecraft:bone_meal", false, false,
                     "earth_chemistry:superphosphate_fertilizer", 3, "", 0, 50,
@@ -124,7 +144,7 @@ public final class ChemistryRecipeCatalog {
                     "earth_chemistry:galvanic_cell", 1, "", 0, 70,
                     "earth_chemistry:chm_electrolysis", "jei.earth_chemistry.note.lab_galvanic"),
 
-            // === Fractional Distillation Column: requires LIT thermal source >= 100C below ===
+            // === Fractional Distillation Column: requires LIT thermal source >= 100C below (vapor pressure sweet-spot = bonus yield!) ===
             new ChemistryRecipe(
                     "distill_brine", MachineKind.DISTILLATION_COLUMN,
                     "minecraft:water_bucket", "", true, false,
@@ -151,7 +171,7 @@ public final class ChemistryRecipeCatalog {
                     "minecraft:glass", 1, "earth_chemistry:refined_flux", 1, 70,
                     "earth_chemistry:chm_distillation", "jei.earth_chemistry.note.distill_silica"),
 
-            // === Electrolysis Cell: requires adjacent power OR Galvanic Cell OR Copper Ingot ===
+            // === Electrolysis Cell: requires real EOU grid (1.5x) OR Galvanic Cell (1.25x) OR Copper Ingot (1.0x) ===
             new ChemistryRecipe(
                     "electrolysis_chlor_alkali", MachineKind.ELECTROLYSIS_CELL,
                     "minecraft:water_bucket", ELECTRODE_COPPER_ID, true, false,
@@ -188,7 +208,7 @@ public final class ChemistryRecipeCatalog {
                     "minecraft:gunpowder", 2, "earth_chemistry:refined_flux", 1, 80,
                     "earth_chemistry:chm_electrolysis", "jei.earth_chemistry.note.electrolysis_gunpowder"),
 
-            // === Hydrometallurgical Leaching Vat: acid leaching (+ optional Catalyst Crystal for +1 yield) ===
+            // === Hydrometallurgical Leaching Vat: acid leaching (+ optional Catalyst Crystal for 3x yield!) ===
             new ChemistryRecipe(
                     "leach_raw_iron", MachineKind.LEACHING_VAT,
                     "minecraft:raw_iron", "earth_chemistry:acid_flask", false, true,
@@ -242,10 +262,6 @@ public final class ChemistryRecipeCatalog {
         return Optional.empty();
     }
 
-    /**
-     * Slot acceptance rules for Menu shift-click and slot validation:
-     * 0 = primary input, 1 = reagent / galvanic electrode / galvanic cell, 2 = optional catalyst crystal.
-     */
     public static boolean acceptsSlot(MachineKind kind, int slot, String itemId) {
         if (itemId == null || itemId.isEmpty()) return false;
         if (slot == 2) {
@@ -263,9 +279,6 @@ public final class ChemistryRecipeCatalog {
         return false;
     }
 
-    /**
-     * All mod-namespace outputs produced exclusively by chemistry machines.
-     */
     public static Set<String> allModOutputItemIds() {
         Set<String> out = new LinkedHashSet<>();
         for (ChemistryRecipe r : RECIPES) {
@@ -275,9 +288,6 @@ public final class ChemistryRecipeCatalog {
         return out;
     }
 
-    /**
-     * Maps every mod output item ID to its primary Earth Lore knowledge node ID for Three-Sync validation.
-     */
     public static Map<String, String> loreNodeByOutput() {
         Map<String, String> map = new LinkedHashMap<>();
         for (ChemistryRecipe r : RECIPES) {
