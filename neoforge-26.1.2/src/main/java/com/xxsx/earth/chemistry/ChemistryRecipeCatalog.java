@@ -8,13 +8,14 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Single source of truth for all Earth: Chemistry v0.4.0 machine recipes.
- * Pure Java (zero Minecraft runtime dependency) so runtime BlockEntities, JEI categories,
- * and JUnit 5 Stage 10 compliance tests all share the exact same catalog.
+ * Single source of truth for all Earth: Chemistry v0.9.0 machine recipes.
+ * Pure Java (zero Minecraft runtime dependency) so runtime BlockEntities, GUI recipe guide,
+ * JEI categories, and JUnit 5 Stage 10 compliance tests all share the exact same catalog.
  */
 public final class ChemistryRecipeCatalog {
     public static final String CATALYST_CRYSTAL_ID = "earth_chemistry:catalyst_crystal";
     public static final String ELECTRODE_COPPER_ID = "minecraft:copper_ingot";
+    public static final String GALVANIC_CELL_ID = "earth_chemistry:galvanic_cell";
 
     public enum MachineKind {
         LAB_BENCH("earth_chemistry:lab_bench", "block.earth_chemistry.lab_bench", "jei.earth_chemistry.category.lab_bench", 50),
@@ -71,7 +72,7 @@ public final class ChemistryRecipeCatalog {
     }
 
     private static final List<ChemistryRecipe> RECIPES = List.of(
-            // === Lab Bench: benchtop synthesis & compounding ===
+            // === Lab Bench: benchtop synthesis, compounding & tactical chemicals ===
             new ChemistryRecipe(
                     "lab_acid_quartz", MachineKind.LAB_BENCH,
                     "minecraft:charcoal", "minecraft:quartz", false, false,
@@ -107,8 +108,23 @@ public final class ChemistryRecipeCatalog {
                     "earth_chemistry:alkali_salt", "minecraft:sugar", false, false,
                     "earth_chemistry:neutralizing_salve", 1, "", 0, 50,
                     "earth_chemistry:chm_ph_titration", "jei.earth_chemistry.note.lab_salve"),
+            new ChemistryRecipe(
+                    "lab_thermite_charge", MachineKind.LAB_BENCH,
+                    "earth_chemistry:purified_metal_powder", "minecraft:coal", false, false,
+                    "earth_chemistry:thermite_charge", 2, "", 0, 70,
+                    "earth_chemistry:chm_hydrometallurgy", "jei.earth_chemistry.note.lab_thermite"),
+            new ChemistryRecipe(
+                    "lab_superphosphate", MachineKind.LAB_BENCH,
+                    "earth_chemistry:acid_flask", "minecraft:bone_meal", false, false,
+                    "earth_chemistry:superphosphate_fertilizer", 3, "", 0, 50,
+                    "earth_chemistry:chm_ph_titration", "jei.earth_chemistry.note.lab_superphosphate"),
+            new ChemistryRecipe(
+                    "lab_galvanic_cell", MachineKind.LAB_BENCH,
+                    "earth_chemistry:catalyst_crystal", "minecraft:copper_ingot", false, false,
+                    "earth_chemistry:galvanic_cell", 1, "", 0, 70,
+                    "earth_chemistry:chm_electrolysis", "jei.earth_chemistry.note.lab_galvanic"),
 
-            // === Fractional Distillation Column: requires thermal source >= 100C below ===
+            // === Fractional Distillation Column: requires LIT thermal source >= 100C below ===
             new ChemistryRecipe(
                     "distill_brine", MachineKind.DISTILLATION_COLUMN,
                     "minecraft:water_bucket", "", true, false,
@@ -124,8 +140,18 @@ public final class ChemistryRecipeCatalog {
                     "minecraft:charcoal", "", true, false,
                     "earth_chemistry:acid_flask", 1, "earth_chemistry:refined_flux", 1, 90,
                     "earth_chemistry:chm_distillation", "jei.earth_chemistry.note.distill_coal"),
+            new ChemistryRecipe(
+                    "distill_tanning", MachineKind.DISTILLATION_COLUMN,
+                    "minecraft:rotten_flesh", "", true, false,
+                    "minecraft:leather", 1, "earth_chemistry:alkali_salt", 1, 70,
+                    "earth_chemistry:chm_distillation", "jei.earth_chemistry.note.distill_tanning"),
+            new ChemistryRecipe(
+                    "distill_silica", MachineKind.DISTILLATION_COLUMN,
+                    "minecraft:sand", "", true, false,
+                    "minecraft:glass", 1, "earth_chemistry:refined_flux", 1, 70,
+                    "earth_chemistry:chm_distillation", "jei.earth_chemistry.note.distill_silica"),
 
-            // === Electrolysis Cell: requires adjacent electric power OR copper ingot galvanic electrode ===
+            // === Electrolysis Cell: requires adjacent power OR Galvanic Cell OR Copper Ingot ===
             new ChemistryRecipe(
                     "electrolysis_chlor_alkali", MachineKind.ELECTROLYSIS_CELL,
                     "minecraft:water_bucket", ELECTRODE_COPPER_ID, true, false,
@@ -151,6 +177,16 @@ public final class ChemistryRecipeCatalog {
                     "minecraft:raw_gold", ELECTRODE_COPPER_ID, true, false,
                     "earth_chemistry:purified_gold_powder", 2, "", 0, 90,
                     "earth_chemistry:chm_electrolysis", "jei.earth_chemistry.note.electrolysis_ore"),
+            new ChemistryRecipe(
+                    "electrolysis_ancient_debris", MachineKind.ELECTROLYSIS_CELL,
+                    "minecraft:ancient_debris", ELECTRODE_COPPER_ID, true, false,
+                    "minecraft:netherite_scrap", 2, "", 0, 160,
+                    "earth_chemistry:chm_electrolysis", "jei.earth_chemistry.note.electrolysis_debris"),
+            new ChemistryRecipe(
+                    "electrolysis_gunpowder", MachineKind.ELECTROLYSIS_CELL,
+                    "minecraft:flint", ELECTRODE_COPPER_ID, true, false,
+                    "minecraft:gunpowder", 2, "earth_chemistry:refined_flux", 1, 80,
+                    "earth_chemistry:chm_electrolysis", "jei.earth_chemistry.note.electrolysis_gunpowder"),
 
             // === Hydrometallurgical Leaching Vat: acid leaching (+ optional Catalyst Crystal for +1 yield) ===
             new ChemistryRecipe(
@@ -168,6 +204,11 @@ public final class ChemistryRecipeCatalog {
                     "minecraft:raw_gold", "earth_chemistry:acid_flask", false, true,
                     "earth_chemistry:purified_gold_powder", 2, "", 0, 100,
                     "earth_chemistry:chm_hydrometallurgy", "jei.earth_chemistry.note.leach_ore"),
+            new ChemistryRecipe(
+                    "leach_gravel", MachineKind.LEACHING_VAT,
+                    "minecraft:gravel", "earth_chemistry:acid_flask", false, true,
+                    "minecraft:flint", 2, "earth_chemistry:purified_metal_powder", 1, 80,
+                    "earth_chemistry:chm_hydrometallurgy", "jei.earth_chemistry.note.leach_gravel"),
             new ChemistryRecipe(
                     "leach_neutralization", MachineKind.LEACHING_VAT,
                     "earth_chemistry:acid_flask", "earth_chemistry:alkali_salt", false, false,
@@ -203,7 +244,7 @@ public final class ChemistryRecipeCatalog {
 
     /**
      * Slot acceptance rules for Menu shift-click and slot validation:
-     * 0 = primary input, 1 = reagent / galvanic electrode, 2 = optional catalyst crystal.
+     * 0 = primary input, 1 = reagent / galvanic electrode / galvanic cell, 2 = optional catalyst crystal.
      */
     public static boolean acceptsSlot(MachineKind kind, int slot, String itemId) {
         if (itemId == null || itemId.isEmpty()) return false;
@@ -212,7 +253,7 @@ public final class ChemistryRecipeCatalog {
         }
         if (slot == 1) {
             if (kind == MachineKind.ELECTROLYSIS_CELL) {
-                return ELECTRODE_COPPER_ID.equals(itemId);
+                return ELECTRODE_COPPER_ID.equals(itemId) || GALVANIC_CELL_ID.equals(itemId);
             }
             return RECIPES.stream().anyMatch(r -> r.kind() == kind && itemId.equals(r.reagentId()));
         }

@@ -3,7 +3,7 @@ package com.xxsx.earth.chemistry;
 import com.xxsx.earth.chemistry.ChemistryBlockEntities.ChemistryMachineBlockEntity;
 import com.xxsx.earth.chemistry.ChemistryRecipeCatalog.MachineKind;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
@@ -17,27 +17,28 @@ import net.minecraft.world.level.block.Block;
 import org.anti_ad.mc.ipn.api.IPNPlayerSideOnly;
 
 /**
- * Shared 5-slot Vanilla+ AbstractContainerMenu for all 4 Earth: Chemistry facilities.
- * Annotated with @IPNPlayerSideOnly (compileOnly ipnApi) so Inventory Profiles Next
- * never collides with machine slots.
+ * Shared 5-slot Vanilla+ container menu for all 4 Earth: Chemistry v0.9.0 workstations.
+ * Supports manual assist button (BTN_STIR_ASSIST) and live pH telemetry (data index 5).
  */
 @IPNPlayerSideOnly
 public final class ChemistryMachineMenu extends AbstractContainerMenu {
-    private static final int MACHINE_SLOT_COUNT = ChemistryBlockEntities.SLOT_COUNT;
+    public static final int MACHINE_SLOT_COUNT = ChemistryBlockEntities.SLOT_COUNT;
     private static final int PLAYER_INV_START = MACHINE_SLOT_COUNT;
     private static final int PLAYER_INV_END = PLAYER_INV_START + 27;
     private static final int HOTBAR_END = PLAYER_INV_END + 9;
+
+    public static final int BTN_STIR_ASSIST = 0;
 
     private final Container container;
     private final ContainerData data;
     private final BlockPos pos;
     private final MachineKind kind;
 
-    public ChemistryMachineMenu(int containerId, Inventory inventory, RegistryFriendlyByteBuf buf) {
-        this(containerId, inventory, buf.readBlockPos());
+    public ChemistryMachineMenu(int containerId, Inventory inventory, FriendlyByteBuf extraData) {
+        this(containerId, inventory, extraData.readBlockPos());
     }
 
-    private ChemistryMachineMenu(int containerId, Inventory inventory, BlockPos pos) {
+    public ChemistryMachineMenu(int containerId, Inventory inventory, BlockPos pos) {
         this(containerId, inventory, new SimpleContainer(MACHINE_SLOT_COUNT),
                 new SimpleContainerData(ChemistryBlockEntities.DATA_COUNT),
                 pos, kindFromClientLevel(inventory, pos));
@@ -65,15 +66,13 @@ public final class ChemistryMachineMenu extends AbstractContainerMenu {
                 return ChemistryRecipeCatalog.acceptsSlot(kind, ChemistryBlockEntities.SLOT_PRIMARY, ChemistryBlockEntities.idOf(stack));
             }
         });
-
-        // Slot 1: Secondary reagent or galvanic copper electrode (52, 26)
+        // Slot 1: Secondary reagent, Galvanic Cell, or Copper Ingot electrode (52, 26)
         this.addSlot(new Slot(container, ChemistryBlockEntities.SLOT_REAGENT, 52, 26) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return ChemistryRecipeCatalog.acceptsSlot(kind, ChemistryBlockEntities.SLOT_REAGENT, ChemistryBlockEntities.idOf(stack));
             }
         });
-
         // Slot 2: Optional catalyst crystal for Leaching Vat (39, 50)
         this.addSlot(new Slot(container, ChemistryBlockEntities.SLOT_CATALYST, 39, 50) {
             @Override
@@ -81,7 +80,6 @@ public final class ChemistryMachineMenu extends AbstractContainerMenu {
                 return ChemistryRecipeCatalog.acceptsSlot(kind, ChemistryBlockEntities.SLOT_CATALYST, ChemistryBlockEntities.idOf(stack));
             }
         });
-
         // Slot 3 & 4: Output slots (118, 26) & (146, 26)
         this.addSlot(new OutputSlot(container, ChemistryBlockEntities.SLOT_OUT_0, 118, 26));
         this.addSlot(new OutputSlot(container, ChemistryBlockEntities.SLOT_OUT_1, 146, 26));
@@ -101,6 +99,14 @@ public final class ChemistryMachineMenu extends AbstractContainerMenu {
         return MachineKind.LAB_BENCH;
     }
 
+    @Override
+    public boolean clickMenuButton(Player player, int id) {
+        if (id == BTN_STIR_ASSIST && container instanceof ChemistryMachineBlockEntity be) {
+            return be.performManualAssist(player);
+        }
+        return false;
+    }
+
     public MachineKind kind() { return kind; }
     public BlockPos blockPos() { return pos; }
     public int progress() { return data.get(0); }
@@ -108,6 +114,7 @@ public final class ChemistryMachineMenu extends AbstractContainerMenu {
     public int statusCode() { return data.get(2); }
     public int envValue() { return data.get(3); }
     public int auxFlag() { return data.get(4); }
+    public int livePhTenths() { return data.get(5); }
 
     @Override
     public boolean stillValid(Player player) {
@@ -128,7 +135,6 @@ public final class ChemistryMachineMenu extends AbstractContainerMenu {
         }
         ItemStack stack = slot.getItem();
         ItemStack copy = stack.copy();
-
         if (index < MACHINE_SLOT_COUNT) {
             if (!this.moveItemStackTo(stack, PLAYER_INV_START, HOTBAR_END, true)) {
                 return ItemStack.EMPTY;

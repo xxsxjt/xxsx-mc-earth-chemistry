@@ -10,6 +10,11 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.util.Locale;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -55,7 +60,7 @@ class ChemistryStage10ComplianceTest {
     @Test
     void section7_2_zeroCraftingOverlapZeroMaterialShortcutsAndZeroSoftlock() throws Exception {
         Set<String> facilityOutputs = ChemistryRecipeCatalog.allModOutputItemIds();
-        assertEquals(8, facilityOutputs.size(), "All 8 chemistry products must come from dedicated facilities");
+        assertEquals(11, facilityOutputs.size(), "All 11 chemistry products must come from dedicated facilities");
 
         Path recipeDir = RES.resolve("data/earth_chemistry/recipe");
         Pattern typePat = Pattern.compile("\"type\"\\s*:\\s*\"([^\"]+)\"");
@@ -147,8 +152,8 @@ class ChemistryStage10ComplianceTest {
         assertNoDuplicateDisplayNames(enUs, "en_us.json");
 
         // 6. Version sync check
-        assertEquals("0.6.4", EarthChemistry.VERSION);
-        assertTrue(Files.readString(RES.resolve("META-INF/neoforge.mods.toml")).contains("version = \"0.6.4\""));
+        assertEquals("0.9.0", EarthChemistry.VERSION);
+        assertTrue(Files.readString(RES.resolve("META-INF/neoforge.mods.toml")).contains("version = \"0.9.0\""));
     }
 
     private static void assertNoDuplicateDisplayNames(String langJson, String filename) {
@@ -175,5 +180,88 @@ class ChemistryStage10ComplianceTest {
                 assertTrue(json.contains("\"elements\""), "Block model must define 3D elements: " + f.getFileName());
             }
         }
+    }
+
+    @Test
+    void v090ProactiveAuditRegressionGuards() throws Exception {
+        // 1. Missing BER texture fixed -> chemistry_bubble_glow.png exists, 32x32, transparent perimeter
+        Path glowPng = RES.resolve("assets/earth_chemistry/textures/misc/chemistry_bubble_glow.png");
+        assertTrue(Files.exists(glowPng), "BER glow texture must exist: " + glowPng);
+        BufferedImage glow = ImageIO.read(glowPng.toFile());
+        assertEquals(32, glow.getWidth());
+        assertEquals(32, glow.getHeight());
+        for (int i = 0; i < 32; i++) {
+            assertEquals(0, (glow.getRGB(i, 0) >>> 24), "Top edge must be transparent");
+            assertEquals(0, (glow.getRGB(i, 31) >>> 24), "Bottom edge must be transparent");
+            assertEquals(0, (glow.getRGB(0, i) >>> 24), "Left edge must be transparent");
+            assertEquals(0, (glow.getRGB(31, i) >>> 24), "Right edge must be transparent");
+        }
+        String berSrc = Files.readString(MAIN_JAVA.resolve("client/ChemistryBlockEntityRenderer.java"));
+        assertTrue(berSrc.contains("textures/misc/chemistry_bubble_glow.png"));
+        assertFalse(berSrc.contains("leaching_vat_acid.png"), "Must not reference missing texture");
+
+        // 2. All 3 new v0.9.0 items have 16x16 sprites + items/*.json + models/item/*.json
+        for (String id : Set.of("thermite_charge", "superphosphate_fertilizer", "galvanic_cell")) {
+            Path png = RES.resolve("assets/earth_chemistry/textures/item/" + id + ".png");
+            assertTrue(Files.exists(png), "Missing item texture: " + id);
+            BufferedImage img = ImageIO.read(png.toFile());
+            assertEquals(16, img.getWidth(), "Item texture must be 16px: " + id);
+            assertEquals(16, img.getHeight(), "Item texture must be 16px: " + id);
+            assertTrue(Files.exists(RES.resolve("assets/earth_chemistry/items/" + id + ".json")));
+            assertTrue(Files.exists(RES.resolve("assets/earth_chemistry/models/item/" + id + ".json")));
+        }
+
+        // 3. No idle EOU power drain + honest LIT/heat_level thermal checks
+        String blocksSrc = Files.readString(MAIN_JAVA.resolve("ChemistryBlocks.java"));
+        assertTrue(blocksSrc.contains("BlockStateProperties.LIT"), "Must check LIT on campfires/furnaces");
+        assertTrue(blocksSrc.contains("heat_level"), "Must check heat_level on forge_hearth");
+        assertTrue(blocksSrc.contains("hasAdjacentElectricPower(Level level, BlockPos pos, boolean consume)"));
+        String beSrc = Files.readString(MAIN_JAVA.resolve("ChemistryBlockEntities.java"));
+        assertTrue(beSrc.contains("hasAdjacentElectricPower(level, pos, false)"), "Idle probe must not drain power");
+        assertTrue(beSrc.contains("hasAdjacentElectricPower(level, pos, true)"), "Active run must consume power");
+
+        // 4. Item safety & tooltip honesty guards
+        String itemsSrc = Files.readString(MAIN_JAVA.resolve("ChemistryItems.java"));
+        assertTrue(itemsSrc.contains("isValidOffensiveTarget"));
+        assertTrue(itemsSrc.contains("AbstractVillager"));
+        assertTrue(itemsSrc.contains("TamableAnimal"));
+        assertTrue(itemsSrc.contains("localizedPhClass"));
+        assertFalse(itemsSrc.contains("cls.name(),"), "Must not leak raw enum name into chat/actionbar");
+
+        // 5. Galvanic Cell accepted in Electrolysis Cell Slot 1 & all 7 new survival recipes exist
+        assertTrue(ChemistryRecipeCatalog.acceptsSlot(MachineKind.ELECTROLYSIS_CELL, 1, ChemistryRecipeCatalog.GALVANIC_CELL_ID));
+        assertTrue(ChemistryRecipeCatalog.findMatch(MachineKind.LAB_BENCH, "earth_chemistry:purified_metal_powder", "minecraft:coal").isPresent());
+        assertTrue(ChemistryRecipeCatalog.findMatch(MachineKind.LAB_BENCH, "earth_chemistry:acid_flask", "minecraft:bone_meal").isPresent());
+        assertTrue(ChemistryRecipeCatalog.findMatch(MachineKind.LAB_BENCH, "earth_chemistry:catalyst_crystal", "minecraft:copper_ingot").isPresent());
+        assertTrue(ChemistryRecipeCatalog.findMatch(MachineKind.DISTILLATION_COLUMN, "minecraft:rotten_flesh", "").isPresent());
+        assertTrue(ChemistryRecipeCatalog.findMatch(MachineKind.DISTILLATION_COLUMN, "minecraft:sand", "").isPresent());
+        assertTrue(ChemistryRecipeCatalog.findMatch(MachineKind.ELECTROLYSIS_CELL, "minecraft:ancient_debris", "").isPresent());
+        assertTrue(ChemistryRecipeCatalog.findMatch(MachineKind.LEACHING_VAT, "minecraft:gravel", "earth_chemistry:acid_flask").isPresent());
+
+        // 6. GUI recipe guide, manual assist button, and empty-slot tooltips present
+        String screenSrc = Files.readString(MAIN_JAVA.resolve("client/ChemistryMachineScreen.java"));
+        assertTrue(screenSrc.contains("drawRecipeGuidePanel"));
+        assertTrue(screenSrc.contains("BTN_STIR_ASSIST"));
+        assertTrue(screenSrc.contains("screen.earth_chemistry.slot.primary."));
+
+        // 7. 100% EN/ZH lang key parity + all AcidityClass pH keys localized
+        String zhCn = Files.readString(RES.resolve("assets/earth_chemistry/lang/zh_cn.json"));
+        String enUs = Files.readString(RES.resolve("assets/earth_chemistry/lang/en_us.json"));
+        Set<String> zhKeys = extractJsonKeys(zhCn);
+        Set<String> enKeys = extractJsonKeys(enUs);
+        assertEquals(enKeys, zhKeys, "zh_cn.json and en_us.json must have 100% identical key sets");
+        for (ChemistryMath.AcidityClass cls : ChemistryMath.AcidityClass.values()) {
+            String key = "ph.earth_chemistry." + cls.name().toLowerCase(Locale.ROOT);
+            assertTrue(zhKeys.contains(key), "Missing zh_cn key: " + key);
+            assertTrue(enKeys.contains(key), "Missing en_us key: " + key);
+        }
+    }
+
+    private static Set<String> extractJsonKeys(String json) {
+        Pattern p = Pattern.compile("\"([^\"]+)\"\s*:");
+        Matcher m = p.matcher(json);
+        Set<String> keys = new HashSet<>();
+        while (m.find()) keys.add(m.group(1));
+        return keys;
     }
 }

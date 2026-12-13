@@ -15,16 +15,13 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
-/**
- * Optional JEI plugin for Earth: Chemistry v0.4.0.
- * Exposes all 4 dedicated chemistry facilities and every recipe from ChemistryRecipeCatalog
- * without requiring JEI at runtime (compileOnly dependency).
- */
 @JeiPlugin
 public final class ChemistryJeiPlugin implements IModPlugin {
+    private static final Identifier UID = EarthChemistry.id("jei_plugin");
+
     @Override
     public Identifier getPluginUid() {
-        return EarthChemistry.id("jei_plugin");
+        return UID;
     }
 
     @Override
@@ -46,7 +43,6 @@ public final class ChemistryJeiPlugin implements IModPlugin {
                     ChemistryRecipeCatalog.recipesFor(kind)
             );
         }
-
         registration.addItemStackInfo(
                 new ItemStack(ChemistryItems.LITMUS_STRIP.get()),
                 Component.translatable("jei.earth_chemistry.info.litmus_strip").withStyle(ChatFormatting.AQUA)
@@ -58,6 +54,18 @@ public final class ChemistryJeiPlugin implements IModPlugin {
         registration.addItemStackInfo(
                 new ItemStack(ChemistryItems.NEUTRALIZING_SALVE.get()),
                 Component.translatable("jei.earth_chemistry.info.neutralizing_salve").withStyle(ChatFormatting.GREEN)
+        );
+        registration.addItemStackInfo(
+                new ItemStack(ChemistryItems.THERMITE_CHARGE.get()),
+                Component.translatable("jei.earth_chemistry.info.thermite_charge").withStyle(ChatFormatting.GOLD)
+        );
+        registration.addItemStackInfo(
+                new ItemStack(ChemistryItems.SUPERPHOSPHATE_FERTILIZER.get()),
+                Component.translatable("jei.earth_chemistry.info.superphosphate_fertilizer").withStyle(ChatFormatting.GREEN)
+        );
+        registration.addItemStackInfo(
+                new ItemStack(ChemistryItems.GALVANIC_CELL.get()),
+                Component.translatable("jei.earth_chemistry.info.galvanic_cell").withStyle(ChatFormatting.AQUA)
         );
     }
 

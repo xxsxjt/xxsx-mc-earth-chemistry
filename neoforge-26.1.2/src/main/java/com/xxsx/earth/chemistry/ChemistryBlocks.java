@@ -1,36 +1,31 @@
 package com.xxsx.earth.chemistry;
 
-import net.minecraft.world.inventory.AbstractContainerMenu;
 import com.xxsx.earth.chemistry.ChemistryBlockEntities.ChemistryMachineBlockEntity;
 import com.xxsx.earth.core.api.v1.EarthCoreApi;
 import com.xxsx.earth.core.energy.EnergyRegistry;
 import com.xxsx.earth.core.energy.EnergyStorage;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.Container;
-import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.network.chat.Component;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
@@ -44,16 +39,22 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
+import java.util.Locale;
+
 /**
- * All 4 Earth: Chemistry v0.5.0 laboratory stations:
+ * All 4 Earth: Chemistry v0.9.0 laboratory stations:
  * - True 3D sculpted non-occluding models with HORIZONTAL_FACING and accurate VoxelShapes
- * - Real Vanilla+ 256x256 MenuProvider GUI + ambient chemical particles/sounds
+ * - Honest heat detection (checks LIT state & forge_hearth heat_level)
+ * - Honest electrical power probing (never drains EOU while idle)
+ * - Litmus Strip live assay supported on all 4 chemistry stations
  */
 public final class ChemistryBlocks {
     public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(EarthChemistry.MODID);
@@ -73,7 +74,7 @@ public final class ChemistryBlocks {
             "electrolysis_cell",
             ElectrolysisCellBlock::new,
             () -> BlockBehaviour.Properties.of().strength(3.5f).requiresCorrectToolForDrops().sound(SoundType.METAL).noOcclusion()
-                    .lightLevel(s -> 5)
+                    .lightLevel(s -> 4)
     );
     public static final DeferredBlock<Block> LEACHING_VAT = BLOCKS.registerBlock(
             "leaching_vat",
@@ -84,20 +85,58 @@ public final class ChemistryBlocks {
 
     private ChemistryBlocks() {}
 
+    /**
+     * Detects live thermal heat source temperature (in Celsius) directly below pos.
+     * Strictly verifies BlockStateProperties.LIT on campfires/furnaces and integer heat_level on forge_hearth
+     * so unlit blocks never grant free distillation heat.
+     */
     static double detectHeatBelow(Level level, BlockPos pos) {
         BlockState below = level.getBlockState(pos.below());
         String id = BuiltInRegistries.BLOCK.getKey(below.getBlock()).toString();
+
+        // Check LIT blockstate first on any lit-capable heat source (campfire, soul campfire, furnace, blast furnace, smoker)
+        if (below.hasProperty(BlockStateProperties.LIT) && !below.getValue(BlockStateProperties.LIT)) {
+            return 25.0;
+        }
+
+        // Earth: Forging forge_hearth uses integer property heat_level (0=cold, 1=warm, 2=hot, 3=white-hot)
+        if (id.contains("forge_hearth")) {
+            for (Property<?> prop : below.getProperties()) {
+                if ("heat_level".equals(prop.getName()) && prop instanceof IntegerProperty intProp) {
+                    int lvl = below.getValue(intProp);
+                    return switch (lvl) {
+                        case 0 -> 25.0;
+                        case 1 -> 380.0;
+                        case 2 -> 820.0;
+                        default -> 1350.0;
+                    };
+                }
+            }
+            return 1350.0;
+        }
+
         var spec = EarthCoreApi.engineering().findHeatSource(id);
         if (spec.isPresent()) return spec.get().maxTempCelsius();
+
         if (below.is(Blocks.LAVA)) return 1050.0;
-        if (below.is(Blocks.FIRE) || below.is(Blocks.SOUL_FIRE) || below.is(Blocks.CAMPFIRE) || below.is(Blocks.MAGMA_BLOCK)) {
-            return 680.0;
-        }
-        if (id.contains("forge_hearth")) return 1350.0;
+        if (below.is(Blocks.SOUL_CAMPFIRE) || below.is(Blocks.SOUL_FIRE)) return 850.0;
+        if (below.is(Blocks.FURNACE) || below.is(Blocks.BLAST_FURNACE) || below.is(Blocks.SMOKER)) return 720.0;
+        if (below.is(Blocks.FIRE) || below.is(Blocks.CAMPFIRE) || below.is(Blocks.MAGMA_BLOCK)) return 680.0;
         return 25.0;
     }
 
+    /**
+     * Non-consuming probe overload retained for backward compatibility.
+     */
     static boolean hasAdjacentElectricPower(Level level, BlockPos pos) {
+        return hasAdjacentElectricPower(level, pos, false);
+    }
+
+    /**
+     * Checks whether adjacent electrical power is available; ONLY extracts EOU when consume == true
+     * (i.e. when the electrolysis reaction is actively running).
+     */
+    static boolean hasAdjacentElectricPower(Level level, BlockPos pos, boolean consume) {
         if (level.hasNeighborSignal(pos)) return true;
         for (Direction dir : Direction.values()) {
             BlockPos adjPos = pos.relative(dir);
@@ -105,7 +144,7 @@ public final class ChemistryBlocks {
             if (adjBe instanceof EnergyStorage es
                     && EnergyRegistry.ELECTRICAL_CHARGE_ID.equals(es.energyTypeId())
                     && es.stored() > 0L) {
-                if (es.canExtract()) {
+                if (consume && es.canExtract()) {
                     es.extract(4L, false);
                 }
                 return true;
@@ -118,18 +157,35 @@ public final class ChemistryBlocks {
         return false;
     }
 
+    private static boolean tryLitmusInspect(ItemStack stack, Level level, BlockPos pos, Player player) {
+        if (!stack.is(ChemistryItems.LITMUS_STRIP.get())) return false;
+        if (!level.isClientSide() && level.getBlockEntity(pos) instanceof ChemistryMachineBlockEntity be) {
+            double ph = be.livePhTenths() / 10.0;
+            var cls = ChemistryMath.classifyPh(ph);
+            int pct = (be.progress() * 100) / be.maxProgress();
+            player.sendOverlayMessage(Component.translatable(
+                    "message.earth_chemistry.litmus_station",
+                    Component.translatable(be.kind().titleKey()),
+                    String.format(Locale.ROOT, "%.1f", ph),
+                    ChemistryItems.localizedPhClass(cls),
+                    pct));
+            level.playSound(null, pos, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6f, 1.3f);
+        }
+        return true;
+    }
+
     private static boolean tryCatalystOverdrive(ItemStack stack, Level level, BlockPos pos, Player player) {
         if (!stack.is(ChemistryItems.CATALYST_CRYSTAL.get())) return false;
-        if (!level.isClientSide() && level instanceof ServerLevel sl
-                && sl.getBlockEntity(pos) instanceof ChemistryMachineBlockEntity be
-                && be.injectCatalystBoost()) {
+        if (!(level.getBlockEntity(pos) instanceof ChemistryMachineBlockEntity be)) return false;
+        // Only trigger Overdrive when a reaction is actually running (otherwise open GUI so players can insert catalyst!)
+        if (be.statusCode() != ChemistryBlockEntities.STATUS_RUNNING) return false;
+        if (!level.isClientSide() && level instanceof ServerLevel sl && be.injectCatalystBoost()) {
             if (!player.getAbilities().instabuild) stack.shrink(1);
             sl.playSound(null, pos, SoundEvents.BREWING_STAND_BREW, SoundSource.BLOCKS, 0.85F, 1.45F);
             sl.sendParticles(ParticleTypes.WITCH, pos.getX() + 0.5D, pos.getY() + 1.05D, pos.getZ() + 0.5D, 16, 0.3D, 0.25D, 0.3D, 0.05D);
             player.sendOverlayMessage(Component.translatable("message.earth_chemistry.catalyst_overdrive"));
-            return true;
         }
-        return false;
+        return true;
     }
 
     private static InteractionResult openMachineMenu(Level level, BlockPos pos, Player player) {
@@ -201,6 +257,7 @@ public final class ChemistryBlocks {
         @Override
         protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
+            if (tryLitmusInspect(stack, level, pos, player)) return InteractionResult.SUCCESS;
             if (tryCatalystOverdrive(stack, level, pos, player)) return InteractionResult.SUCCESS;
             return openMachineMenu(level, pos, player);
         }
@@ -210,6 +267,7 @@ public final class ChemistryBlocks {
             dropMachineContents(level, pos, this);
             super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
         }
+
         @Override
         protected boolean hasAnalogOutputSignal(BlockState state) {
             return true;
@@ -219,7 +277,6 @@ public final class ChemistryBlocks {
         protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
             return AbstractContainerMenu.getRedstoneSignalFromBlockEntity(level.getBlockEntity(pos));
         }
-
     }
 
     public static final class DistillationColumnBlock extends Block implements EntityBlock {
@@ -293,6 +350,7 @@ public final class ChemistryBlocks {
         @Override
         protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
+            if (tryLitmusInspect(stack, level, pos, player)) return InteractionResult.SUCCESS;
             if (tryCatalystOverdrive(stack, level, pos, player)) return InteractionResult.SUCCESS;
             return openMachineMenu(level, pos, player);
         }
@@ -302,6 +360,7 @@ public final class ChemistryBlocks {
             dropMachineContents(level, pos, this);
             super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
         }
+
         @Override
         protected boolean hasAnalogOutputSignal(BlockState state) {
             return true;
@@ -311,7 +370,6 @@ public final class ChemistryBlocks {
         protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
             return AbstractContainerMenu.getRedstoneSignalFromBlockEntity(level.getBlockEntity(pos));
         }
-
     }
 
     public static final class ElectrolysisCellBlock extends Block implements EntityBlock {
@@ -350,7 +408,9 @@ public final class ChemistryBlocks {
 
         @Override
         public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
-            if (random.nextFloat() < 0.25F) {
+            if (level.getBlockEntity(pos) instanceof ChemistryMachineBlockEntity be
+                    && be.statusCode() == ChemistryBlockEntities.STATUS_RUNNING
+                    && random.nextFloat() < 0.35F) {
                 double x = pos.getX() + 0.3D + random.nextDouble() * 0.4D;
                 double z = pos.getZ() + 0.3D + random.nextDouble() * 0.4D;
                 level.addParticle(ParticleTypes.ELECTRIC_SPARK, x, pos.getY() + 0.92D, z, 0.0D, 0.02D, 0.0D);
@@ -379,6 +439,7 @@ public final class ChemistryBlocks {
         @Override
         protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
+            if (tryLitmusInspect(stack, level, pos, player)) return InteractionResult.SUCCESS;
             if (tryCatalystOverdrive(stack, level, pos, player)) return InteractionResult.SUCCESS;
             return openMachineMenu(level, pos, player);
         }
@@ -388,6 +449,7 @@ public final class ChemistryBlocks {
             dropMachineContents(level, pos, this);
             super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
         }
+
         @Override
         protected boolean hasAnalogOutputSignal(BlockState state) {
             return true;
@@ -397,7 +459,6 @@ public final class ChemistryBlocks {
         protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
             return AbstractContainerMenu.getRedstoneSignalFromBlockEntity(level.getBlockEntity(pos));
         }
-
     }
 
     public static final class LeachingVatBlock extends Block implements EntityBlock {
@@ -480,17 +541,7 @@ public final class ChemistryBlocks {
         @Override
         protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
-            if (stack.is(ChemistryItems.LITMUS_STRIP.get())) {
-                if (!level.isClientSide() && level.getBlockEntity(pos) instanceof ChemistryMachineBlockEntity be) {
-                    if (be.hasAcidInside()) {
-                        player.sendOverlayMessage(Component.translatable("message.earth_chemistry.litmus_vat_acid"));
-                    } else {
-                        player.sendOverlayMessage(Component.translatable("message.earth_chemistry.litmus_vat_neutral"));
-                    }
-                    level.playSound(null, pos, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6f, 1.3f);
-                }
-                return InteractionResult.SUCCESS;
-            }
+            if (tryLitmusInspect(stack, level, pos, player)) return InteractionResult.SUCCESS;
             if (tryCatalystOverdrive(stack, level, pos, player)) return InteractionResult.SUCCESS;
             return openMachineMenu(level, pos, player);
         }
@@ -500,6 +551,7 @@ public final class ChemistryBlocks {
             dropMachineContents(level, pos, this);
             super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
         }
+
         @Override
         protected boolean hasAnalogOutputSignal(BlockState state) {
             return true;
@@ -509,6 +561,5 @@ public final class ChemistryBlocks {
         protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
             return AbstractContainerMenu.getRedstoneSignalFromBlockEntity(level.getBlockEntity(pos));
         }
-
     }
 }

@@ -1,7 +1,6 @@
 package com.xxsx.earth.chemistry.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import com.xxsx.earth.chemistry.ChemistryBlockEntities;
 import com.xxsx.earth.chemistry.ChemistryBlockEntities.ChemistryMachineBlockEntity;
@@ -27,13 +26,14 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Live 3D BlockEntityRenderer for all 4 Earth: Chemistry workstations:
- * renders active reagents/products in-world plus emissive bubbling acid/distillate/electrolysis planes.
+ * renders active reagents/products in-world plus soft radial bubbling glow planes.
  */
 public final class ChemistryBlockEntityRenderer
         implements BlockEntityRenderer<ChemistryMachineBlockEntity, ChemistryBlockEntityRenderer.ChemRenderState> {
 
-    private static final Identifier GLOW_TEX = EarthChemistry.id("textures/block/leaching_vat_acid.png");
+    private static final Identifier GLOW_TEX = EarthChemistry.id("textures/misc/chemistry_bubble_glow.png");
     private static final int FULLBRIGHT = 0x00F000F0;
+
     private final ItemModelResolver itemModelResolver;
 
     public ChemistryBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
@@ -77,6 +77,7 @@ public final class ChemistryBlockEntityRenderer
         poseStack.pushPose();
         poseStack.translate(0.5F, 0.0F, 0.5F);
         float bob = Mth.sin(state.animTime * 0.12F) * 0.03F;
+
         if (!state.displayItem.isEmpty()) {
             poseStack.pushPose();
             float y = switch (state.kind) {
@@ -91,6 +92,7 @@ public final class ChemistryBlockEntityRenderer
             state.displayItem.submit(poseStack, collector, state.running ? FULLBRIGHT : state.lightCoords, OverlayTexture.NO_OVERLAY, 0);
             poseStack.popPose();
         }
+
         if (state.running || state.hasAcid) {
             int r, g, b;
             float y, rad;
