@@ -94,7 +94,7 @@ public final class ChemistryMachineScreen extends AbstractContainerScreen<Chemis
                             this.guidePage = 0;
                             updateButtonStates();
                         })
-                        .bounds(this.leftPos + 154, this.topPos + 4, 15, 13)
+                        .bounds(this.leftPos + 154, this.topPos + 3, 16, 16)
                         .tooltip(Tooltip.create(Component.translatable("screen.earth_chemistry.guide.tooltip")))
                         .build()
         );

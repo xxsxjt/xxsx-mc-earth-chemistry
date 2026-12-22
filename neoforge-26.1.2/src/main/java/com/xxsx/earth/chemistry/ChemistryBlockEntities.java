@@ -571,7 +571,7 @@ public final class ChemistryBlockEntities {
 
         @Override
         public boolean canPlaceItemThroughFace(int slot, ItemStack stack, @Nullable Direction dir) {
-            return canPlaceItem(slot, stack);
+            return dir != Direction.DOWN && canPlaceItem(slot, stack);
         }
 
         @Override

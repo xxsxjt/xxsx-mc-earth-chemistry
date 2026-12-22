@@ -26,7 +26,7 @@ import org.slf4j.Logger;
 @Mod(EarthChemistry.MODID)
 public final class EarthChemistry {
     public static final String MODID = "earth_chemistry";
-    public static final String VERSION = "0.9.5";
+    public static final String VERSION = "0.9.6";
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public static final DeferredRegister<MenuType<?>> MENUS =
