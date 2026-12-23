@@ -54,4 +54,14 @@ public final class ChemistryMath {
         if (!hasAcidCharge) return 0;
         return hasCatalystBoost ? 3 : 2;
     }
+
+    public static final long ELECTROLYSIS_EOU_PER_TICK = 4L;
+
+    /**
+     * Validates whether an adjacent EnergyStorage can honestly supply electrical power to an Electrolysis Cell.
+     * Rejects non-extractable sinks (e.g. Ore Crusher buffers) and storages below the 4 EOU/tick threshold.
+     */
+    public static boolean canSupplyElectrolysisPower(boolean isElectricalType, boolean canExtract, long storedEou) {
+        return isElectricalType && canExtract && storedEou >= ELECTROLYSIS_EOU_PER_TICK;
+    }
 }

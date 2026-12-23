@@ -374,6 +374,7 @@ public final class ChemistryBlockEntities {
                 calibratedThisBatch = false;
                 if (kind == MachineKind.DISTILLATION_COLUMN && vaporPressure > 0 && level.getGameTime() % 4 == 0) {
                     vaporPressure = Math.max(0, vaporPressure - 2);
+                    dirty = true;
                 }
                 if (progress != 0) {
                     progress = 0;
@@ -397,6 +398,7 @@ public final class ChemistryBlockEntities {
                 livePhTenths = computeLivePhTenths();
                 if (vaporPressure > 0 && level.getGameTime() % 3 == 0) {
                     vaporPressure = Math.max(0, vaporPressure - 2);
+                    dirty = true;
                 }
                 if (progress > 0) {
                     progress = Math.max(0, progress - 2);

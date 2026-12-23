@@ -190,8 +190,9 @@ public final class ChemistryItems {
                 projectile.shootFromRotation(player, player.getXRot(), player.getYRot(), -15.0F, 0.72F, 1.0F);
                 sl.addFreshEntity(projectile);
                 sl.playSound(null, player.blockPosition(), SoundEvents.SPLASH_POTION_THROW, SoundSource.PLAYERS, 0.85F, 0.9F);
+                ItemStack cooldownItem = stack.copyWithCount(1);
                 if (!player.isCreative()) stack.shrink(1);
-                player.getCooldowns().addCooldown(stack, 16);
+                player.getCooldowns().addCooldown(cooldownItem, 16);
             }
             return InteractionResult.SUCCESS;
         }
@@ -227,11 +228,12 @@ public final class ChemistryItems {
                 if (purified == 0 && burned == 0) {
                     return InteractionResult.PASS;
                 }
+                ItemStack cooldownItem = stack.copyWithCount(1);
                 if (!player.getAbilities().instabuild) stack.shrink(1);
                 sl.playSound(null, player.blockPosition(), SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.75F, 1.35F);
                 sl.sendParticles(ParticleTypes.CLOUD, player.getX(), player.getY() + 0.9D, player.getZ(), 18, 1.5D, 0.4D, 1.5D, 0.04D);
                 sl.sendParticles(ParticleTypes.END_ROD, player.getX(), player.getY() + 1.0D, player.getZ(), 12, 1.2D, 0.5D, 1.2D, 0.03D);
-                player.getCooldowns().addCooldown(stack, 50);
+                player.getCooldowns().addCooldown(cooldownItem, 50);
                 return InteractionResult.SUCCESS;
             }
             return InteractionResult.SUCCESS;
@@ -260,13 +262,14 @@ public final class ChemistryItems {
             player.removeEffect(MobEffects.WEAKNESS);
             player.removeEffect(MobEffects.NAUSEA);
             player.heal(4.0F);
+            ItemStack cooldownItem = stack.copyWithCount(1);
             if (!player.isCreative()) stack.shrink(1);
             if (level instanceof ServerLevel sl) {
                 sl.sendParticles(ParticleTypes.HAPPY_VILLAGER, player.getX(), player.getY() + 1.0, player.getZ(), 14, 0.45, 0.45, 0.45, 0.03);
                 sl.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.3, player.getZ(), 4, 0.3, 0.2, 0.3, 0.02);
                 sl.playSound(null, player.blockPosition(), SoundEvents.HONEY_DRINK.value(), SoundSource.PLAYERS, 0.8f, 1.1f);
             }
-            player.getCooldowns().addCooldown(stack, 20);
+            player.getCooldowns().addCooldown(cooldownItem, 20);
             return InteractionResult.SUCCESS;
         }
     }
@@ -296,8 +299,9 @@ public final class ChemistryItems {
                     sl.sendParticles(ParticleTypes.LAVA, center.getX() + 0.5, center.getY() + 0.5, center.getZ() + 0.5, 22, 0.4, 0.4, 0.4, 0.08);
                     sl.sendParticles(ParticleTypes.FLAME, center.getX() + 0.5, center.getY() + 0.5, center.getZ() + 0.5, 18, 0.35, 0.35, 0.35, 0.05);
                     sl.playSound(null, center, SoundEvents.LAVA_EXTINGUISH, SoundSource.BLOCKS, 0.9F, 0.75F);
+                    ItemStack cooldownItem = stack.copyWithCount(1);
                     if (!player.isCreative()) stack.shrink(1);
-                    player.getCooldowns().addCooldown(stack, 30);
+                    player.getCooldowns().addCooldown(cooldownItem, 30);
                     return InteractionResult.SUCCESS;
                 }
                 return InteractionResult.PASS;
@@ -325,8 +329,9 @@ public final class ChemistryItems {
             if (melted == 0) return InteractionResult.PASS;
             sl.sendParticles(ParticleTypes.LAVA, center.getX() + 0.5, center.getY() + 0.5, center.getZ() + 0.5, 16, 0.7, 0.5, 0.7, 0.06);
             sl.playSound(null, center, SoundEvents.LAVA_EXTINGUISH, SoundSource.BLOCKS, 0.85F, 0.9F);
+            ItemStack cooldownItem = stack.copyWithCount(1);
             if (!player.isCreative()) stack.shrink(1);
-            player.getCooldowns().addCooldown(stack, 25);
+            player.getCooldowns().addCooldown(cooldownItem, 25);
             return InteractionResult.SUCCESS;
         }
 
@@ -351,8 +356,9 @@ public final class ChemistryItems {
             sl.sendParticles(ParticleTypes.LAVA, cx, cy, cz, 24, 1.1, 0.5, 1.1, 0.08);
             sl.sendParticles(ParticleTypes.FLAME, cx, cy, cz, 28, 1.2, 0.5, 1.2, 0.06);
             sl.playSound(null, player.blockPosition(), SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 0.9F, 0.8F);
+            ItemStack cooldownItem = stack.copyWithCount(1);
             if (!player.isCreative()) stack.shrink(1);
-            player.getCooldowns().addCooldown(stack, 25);
+            player.getCooldowns().addCooldown(cooldownItem, 25);
             return InteractionResult.SUCCESS;
         }
     }
@@ -385,8 +391,9 @@ public final class ChemistryItems {
             if (grown == 0) return InteractionResult.PASS;
             sl.playSound(null, center, SoundEvents.BONE_MEAL_USE, SoundSource.BLOCKS, 0.9F, 1.1F);
             if (player != null) {
+                ItemStack cooldownItem = ctx.getItemInHand().copyWithCount(1);
                 if (!player.isCreative()) ctx.getItemInHand().shrink(1);
-                player.getCooldowns().addCooldown(ctx.getItemInHand(), 10);
+                player.getCooldowns().addCooldown(cooldownItem, 10);
             }
             return InteractionResult.SUCCESS;
         }
@@ -415,10 +422,11 @@ public final class ChemistryItems {
             }
             if (shocked == 0) return InteractionResult.PASS;
             sl.playSound(null, player.blockPosition(), SoundEvents.TRIDENT_THUNDER.value(), SoundSource.PLAYERS, 0.55F, 1.55F);
+            ItemStack cooldownItem = stack.copyWithCount(1);
             if (!player.isCreative()) {
                 stack.hurtAndBreak(1, player, hand);
             }
-            player.getCooldowns().addCooldown(stack, 30);
+            player.getCooldowns().addCooldown(cooldownItem, 30);
             return InteractionResult.SUCCESS;
         }
     }

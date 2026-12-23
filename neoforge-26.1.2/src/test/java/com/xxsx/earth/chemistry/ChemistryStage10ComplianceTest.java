@@ -152,8 +152,8 @@ class ChemistryStage10ComplianceTest {
         assertNoDuplicateDisplayNames(enUs, "en_us.json");
 
         // 6. Version sync check
-        assertEquals("0.9.6", EarthChemistry.VERSION);
-        assertTrue(Files.readString(RES.resolve("META-INF/neoforge.mods.toml")).contains("version = \"0.9.6\""));
+        assertEquals("0.9.7", EarthChemistry.VERSION);
+        assertTrue(Files.readString(RES.resolve("META-INF/neoforge.mods.toml")).contains("version = \"0.9.7\""));
     }
 
     private static void assertNoDuplicateDisplayNames(String langJson, String filename) {

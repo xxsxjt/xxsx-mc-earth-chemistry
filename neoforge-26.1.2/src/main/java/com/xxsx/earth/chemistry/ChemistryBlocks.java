@@ -131,13 +131,16 @@ public final class ChemistryBlocks {
         for (Direction dir : Direction.values()) {
             BlockPos adjPos = pos.relative(dir);
             BlockEntity adjBe = level.getBlockEntity(adjPos);
-            if (adjBe instanceof EnergyStorage es
-                    && EnergyRegistry.ELECTRICAL_CHARGE_ID.equals(es.energyTypeId())
-                    && es.stored() > 0L) {
-                if (consume && es.canExtract()) {
-                    es.extract(4L, false);
+            if (adjBe instanceof EnergyStorage es) {
+                if (ChemistryMath.canSupplyElectrolysisPower(
+                        EnergyRegistry.ELECTRICAL_CHARGE_ID.equals(es.energyTypeId()),
+                        es.canExtract(),
+                        es.stored())) {
+                    if (!consume || es.extract(ChemistryMath.ELECTROLYSIS_EOU_PER_TICK, false) >= ChemistryMath.ELECTROLYSIS_EOU_PER_TICK) {
+                        return true;
+                    }
                 }
-                return true;
+                continue;
             }
             String adjId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(adjPos).getBlock()).toString();
             if (adjId.contains("capacitor_cell") || adjId.contains("generator")) {
