@@ -71,7 +71,7 @@ final class ChemistryV097RegressionTest {
         String src = Files.readString(
                 moduleRoot().resolve("src/main/java/com/xxsx/earth/chemistry/ChemistryItems.java"),
                 StandardCharsets.UTF_8);
-        String[] lines = src.split("\R");
+        String[] lines = src.split("\\R");
         int cooldownCount = 0;
         for (int i = 0; i < lines.length; i++) {
             if (lines[i].contains(".addCooldown(")) {
@@ -109,7 +109,7 @@ final class ChemistryV097RegressionTest {
         assertTrue(blocks.contains("es.extract(ChemistryMath.ELECTROLYSIS_EOU_PER_TICK, false) >= ChemistryMath.ELECTROLYSIS_EOU_PER_TICK"),
                 "hasAdjacentElectricPower must require full 4 EOU extraction when consume == true");
         int esStart = blocks.indexOf("if (adjBe instanceof EnergyStorage es) {");
-        int fallbackStart = blocks.indexOf("adjId.contains("capacitor_cell")");
+        int fallbackStart = blocks.indexOf("adjId.contains(\"capacitor_cell\")");
         assertTrue(esStart > 0 && fallbackStart > esStart);
         String esBranch = blocks.substring(esStart, fallbackStart);
         assertTrue(esBranch.contains("continue;"),
@@ -118,7 +118,7 @@ final class ChemistryV097RegressionTest {
         String be = Files.readString(
                 moduleRoot().resolve("src/main/java/com/xxsx/earth/chemistry/ChemistryBlockEntities.java"),
                 StandardCharsets.UTF_8);
-        assertEquals(2, be.split("vaporPressure = Math\.max\(0, vaporPressure - 2\);\R\s*dirty = true;", -1).length - 1,
+        assertEquals(2, be.split("vaporPressure = Math\\.max\\(0, vaporPressure - 2\\);\\R\\s*dirty = true;", -1).length - 1,
                 "Both idle and unheated vaporPressure decay branches must set dirty = true");
     }
 }
